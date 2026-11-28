@@ -158,12 +158,20 @@ def parse_wlan_ip(text: str) -> str | None:
     return None
 
 
+def extract_mdns_serial(name: str) -> str:
+    """Extrae el serial de hardware del nombre de instancia mDNS de adb."""
+    if name.startswith("adb-"):
+        core = name[4:].split(".")[0]
+        return core.split("-")[0]
+    return ""
+
+
 def discover_adb(
     adb_bin: str,
     declared: list[dict[str, str]] | None = None,
     timeout: float = 6.0,
 ) -> dict[str, Any]:
-    """Consulta ``adb devices -l`` y ``adb mdns services`` fusionando los seriales declarados."""
+    """Consulta ``adb devices -l`` y ``adb mdns services`` fusionando y deduplicando seriales declarados."""
     declared_list = list(declared or [])
     declared_by_serial = {item["serial"]: item for item in declared_list if item.get("serial")}
 
@@ -192,32 +200,125 @@ def discover_adb(
     ver_code, ver_out, _ = device.run_command([adb_bin, "version"], timeout=timeout)
     adb_ver = deviceinfo.parse_adb_version(ver_out) if ver_code == 0 else None
 
+    mdns_available = False
+    mdns_services: list[dict[str, str]] = []
+    check_code, check_out, _ = device.run_command([adb_bin, "mdns", "check"], timeout=3.0)
+    if check_code == 0 and "mdns daemon" in check_out.lower():
+        mdns_available = True
+        svc_code, svc_out, _ = device.run_command([adb_bin, "mdns", "services"], timeout=3.0)
+        if svc_code == 0:
+            mdns_services = parse_mdns_services(svc_out)
+
     dev_code, dev_out, _ = device.run_command([adb_bin, "devices", "-l"], timeout=timeout)
     attached = deviceinfo.parse_devices_l(dev_out) if dev_code == 0 else {}
 
+    mdns_name_to_ep = {
+        svc["instance_name"]: svc["endpoint"]
+        for svc in mdns_services
+        if svc.get("instance_name") and svc.get("endpoint")
+    }
+
+    # Desconectar y suprimir sockets mDNS redundantes si ya existe conexion IP directa o USB
+    mdns_to_drop = []
+    for serial, entry in list(attached.items()):
+        mdns_hw = extract_mdns_serial(serial)
+        if not mdns_hw:
+            continue
+        ep = mdns_name_to_ep.get(serial, "")
+        for other_serial, other_entry in attached.items():
+            if other_serial == serial:
+                continue
+            other_hw = other_serial if ":" not in other_serial and not other_serial.startswith("adb-") else ""
+            if (
+                (ep and other_serial == ep)
+                or (other_hw and other_hw == mdns_hw)
+                or (other_entry.get("model") and other_entry.get("model") == entry.get("model"))
+            ):
+                mdns_to_drop.append(serial)
+                break
+
+    for mdns_serial in mdns_to_drop:
+        try:
+            device.run_command([adb_bin, "disconnect", mdns_serial], timeout=2.0)
+        except Exception:
+            pass
+        attached.pop(mdns_serial, None)
+
+    # Identificar hardware serial e IP host para cada equipo conectado
+    for serial, entry in attached.items():
+        entry_host = serial.split(":", 1)[0] if ":" in serial and not serial.startswith("adb-") else ""
+        entry["host"] = entry_host
+        entry_hw = serial if ":" not in serial and not serial.startswith("adb-") else extract_mdns_serial(serial)
+        if not entry_hw and entry.get("state") == "device":
+            code, out, _ = device.run_command(
+                [adb_bin, "-s", serial, "shell", "getprop", "ro.serialno"], timeout=1.0
+            )
+            if code == 0 and out.strip() and not out.strip().startswith("error"):
+                entry_hw = out.strip()
+        entry["hw_serial"] = entry_hw or ""
+
     merged: list[dict[str, Any]] = []
     seen: set[str] = set()
+    matched_declared: set[str] = set()
 
     for serial, entry in attached.items():
-        decl = declared_by_serial.get(serial)
         seen.add(serial)
+        entry_host = entry.get("host") or ""
+        entry_hw = entry.get("hw_serial") or ""
+        entry_model = (entry.get("model") or "").replace("_", " ").lower()
+
+        decl = declared_by_serial.get(serial)
+        if not decl:
+            for item in declared_list:
+                item_serial = item.get("serial", "")
+                if not item_serial or item_serial in matched_declared:
+                    continue
+                item_host = item_serial.split(":", 1)[0] if ":" in item_serial else ""
+                item_label = (item.get("label") or "").replace("_", " ").lower()
+                if entry_host and item_host and entry_host == item_host:
+                    decl = item
+                    break
+                if entry_hw and item_serial == entry_hw:
+                    decl = item
+                    break
+                if entry_model and item_label and (item_label in entry_model or entry_model in item_label):
+                    decl = item
+                    break
+
+        for item in declared_list:
+            item_serial = item.get("serial", "")
+            if not item_serial:
+                continue
+            item_host = item_serial.split(":", 1)[0] if ":" in item_serial else ""
+            item_label = (item.get("label") or "").replace("_", " ").lower()
+            if (
+                (entry_host and item_host and entry_host == item_host)
+                or (entry_hw and item_serial == entry_hw)
+                or (entry_model and item_label and (item_label in entry_model or entry_model in item_label))
+            ):
+                matched_declared.add(item_serial)
+
+        label = (decl.get("label") if decl else None) or entry.get("model") or serial
+        role = (decl.get("role") if decl else None) or "dynamic"
+
         merged.append(
             {
                 "serial": serial,
-                "label": (decl.get("label") if decl else None) or entry.get("model") or serial,
-                "role": (decl.get("role") if decl else None) or "dynamic",
+                "label": label,
+                "role": role,
                 "state": entry.get("state") or "unknown",
                 "connected": entry.get("state") == "device",
                 "transport": entry.get("transport") or deviceinfo.serial_transport(serial),
                 "model": entry.get("model"),
                 "product": entry.get("product"),
                 "declared": decl is not None,
+                "hw_serial": entry.get("hw_serial") or None,
             }
         )
 
     for item in declared_list:
         serial = item.get("serial", "")
-        if not serial or serial in seen:
+        if not serial or serial in seen or serial in matched_declared:
             continue
         seen.add(serial)
         merged.append(
@@ -233,15 +334,6 @@ def discover_adb(
                 "declared": True,
             }
         )
-
-    mdns_available = False
-    mdns_services: list[dict[str, str]] = []
-    check_code, check_out, _ = device.run_command([adb_bin, "mdns", "check"], timeout=3.0)
-    if check_code == 0 and "mdns daemon" in check_out.lower():
-        mdns_available = True
-        svc_code, svc_out, _ = device.run_command([adb_bin, "mdns", "services"], timeout=3.0)
-        if svc_code == 0:
-            mdns_services = parse_mdns_services(svc_out)
 
     return {
         "adb_available": True,

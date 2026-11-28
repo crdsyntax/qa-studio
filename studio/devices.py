@@ -235,11 +235,20 @@ def adb_overview(
         for d in project.devices
     ]
     discovered = adb_wifi.discover_adb(binary, declared=declared, timeout=config.adb_timeout_s)
+    default_serial = project.default_serial
+    if ":" in default_serial:
+        def_host = default_serial.split(":", 1)[0]
+        for dev in discovered.get("devices", []):
+            dev_serial = dev.get("serial", "")
+            if dev.get("connected") and ":" in dev_serial and dev_serial.split(":", 1)[0] == def_host:
+                default_serial = dev_serial
+                break
+
     return {
         "project": record.key,
         "target": project.target_id,
         "platform": "android",
-        "default_serial": project.default_serial,
+        "default_serial": default_serial,
         **discovered,
     }
 
@@ -366,10 +375,21 @@ def set_default_serial(
     new_entry = {"serial": serial, "label": label, "role": "primary"}
 
     def _upsert(items: Any) -> list[dict[str, str]]:
+        def _is_same_endpoint_or_host(old_item: dict) -> bool:
+            old_serial = str(old_item.get("serial") or "")
+            if old_serial == serial:
+                return True
+            if ":" in serial and ":" in old_serial:
+                new_host = serial.split(":", 1)[0]
+                old_host = old_serial.split(":", 1)[0]
+                if new_host and new_host == old_host:
+                    return True
+            return False
+
         existing = [
             item
             for item in (items if isinstance(items, list) else [])
-            if isinstance(item, dict) and item.get("serial") != serial
+            if isinstance(item, dict) and not _is_same_endpoint_or_host(item)
         ]
         for item in existing:
             if item.get("role") == "primary":

@@ -1167,16 +1167,22 @@
             );
           }
 
+          const displayLabel = dev.label || dev.model || dev.serial;
+          const subDetails = [dev.serial];
+          if (dev.hw_serial && dev.hw_serial !== dev.serial) {
+            subDetails.push(`hw: ${dev.hw_serial}`);
+          }
+
           return `<div class="adb-device-row${isCurrent ? " active" : ""}">
             <div class="adb-device-meta">
               <div class="adb-device-title">
-                <span>${esc(dev.model || dev.label || dev.serial)}</span>
+                <span>${esc(displayLabel)}</span>
                 ${transportBadge}
                 ${stateBadge}
                 ${currentBadge}
                 ${defaultBadge}
               </div>
-              <div class="adb-device-sub mono">${esc(dev.serial)}</div>
+              <div class="adb-device-sub mono">${esc(subDetails.join(" · "))}</div>
             </div>
             <div class="actions">${rowActions.join("")}</div>
           </div>`;
