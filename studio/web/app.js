@@ -475,6 +475,9 @@
     if (item.state === "deprecated") {
       return "Caso obsoleto: no se compila.";
     }
+    if (!item.model_path && item.source !== "model") {
+      return "Flujo YAML directo: no requiere compilación declarativa.";
+    }
     return "";
   }
 
@@ -860,7 +863,7 @@
         showCasesOutput(title, payload, [summary.message, parsed.join("\n")].filter(Boolean).join("\n\n"));
         setStatus("cases-status", summary.kind, summary.message);
       }
-      toast(summary.message, summary.kind === "ok" ? "" : "error");
+      toast(summary.message, summary.kind === "error" ? "error" : "");
       await loadCases({ silentStatus: true });
       return payload;
     } catch (error) {
