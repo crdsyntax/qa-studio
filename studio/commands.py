@@ -18,6 +18,7 @@ _QA_TEXT = str(QA_ROOT)
 if _QA_TEXT not in sys.path:
     sys.path.insert(0, _QA_TEXT)
 
+from engine import casemodel, yamllite  # noqa: E402
 from engine.adb_wifi import AdbWifiError, validate_serial as _validate_adb_serial  # noqa: E402
 from engine.casemodel import PRIORITIES  # noqa: E402
 from engine.cli import SCREENSHOT_MODES  # noqa: E402
@@ -428,20 +429,141 @@ def action_compile(config: StudioConfig, record: ProjectRecord, body: Any) -> en
 
 def action_new(config: StudioConfig, record: ProjectRecord, body: Any) -> engineproc.EngineResult:
     payload = _body(body)
-    _reject_unknown(payload, {"id", "module", "title", "jira_parent", "priority", "dry_run", "no_plan"})
+    _reject_unknown(
+        payload,
+        {
+            "id",
+            "module",
+            "title",
+            "jira_parent",
+            "priority",
+            "dry_run",
+            "no_plan",
+            "steps",
+            "steps_yaml",
+            "preconditions",
+            "env",
+            "model_yaml",
+            "compile",
+        },
+    )
     case_id = _case_id(record, _text(payload, "id", required=True, max_length=40))
     module = _module(record, _text(payload, "module", required=True, max_length=40))
     title = _text(payload, "title", required=True, max_length=200)
     parent = _jira_parent(payload)
     priority = _priority(payload)
+    dry_run = _flag(payload, "dry_run", False)
+    no_plan = _flag(payload, "no_plan", False)
+    should_compile = _flag(payload, "compile", False)
+
+    model_yaml = payload.get("model_yaml", "")
+    steps_raw = payload.get("steps")
+    steps_yaml = payload.get("steps_yaml", "")
+    preconditions_raw = payload.get("preconditions")
+    env_raw = payload.get("env")
+
+    custom_model_text = ""
+    parsed_steps = []
+    if model_yaml:
+        if not isinstance(model_yaml, str):
+            raise ValidationError("'model_yaml' debe ser una cadena de texto", "model_yaml")
+        try:
+            doc = yamllite.loads(model_yaml)
+            if not isinstance(doc.data, dict):
+                raise ValidationError("'model_yaml' debe ser un mapa YAML", "model_yaml")
+        except yamllite.YamlError as exc:
+            raise ValidationError(f"Error de sintaxis en 'model_yaml': {exc.message}", "model_yaml") from exc
+        custom_model_text = model_yaml
+        if not custom_model_text.endswith("\n"):
+            custom_model_text += "\n"
+    elif steps_raw is not None or steps_yaml or preconditions_raw is not None or env_raw is not None:
+        if steps_yaml:
+            if not isinstance(steps_yaml, str):
+                raise ValidationError("'steps_yaml' debe ser una cadena de texto", "steps_yaml")
+            try:
+                steps_doc = yamllite.loads(steps_yaml)
+                if isinstance(steps_doc.data, list):
+                    parsed_steps = steps_doc.data
+                elif steps_doc.data is None:
+                    parsed_steps = []
+                else:
+                    raise ValidationError("'steps_yaml' debe ser una lista de pasos en formato YAML", "steps_yaml")
+            except yamllite.YamlError as exc:
+                raise ValidationError(f"Error de sintaxis en 'steps_yaml': {exc.message}", "steps_yaml") from exc
+        elif isinstance(steps_raw, list):
+            parsed_steps = steps_raw
+        elif isinstance(steps_raw, str) and steps_raw.strip():
+            try:
+                steps_doc = yamllite.loads(steps_raw)
+                if isinstance(steps_doc.data, list):
+                    parsed_steps = steps_doc.data
+                else:
+                    raise ValidationError("'steps' debe ser una lista de pasos en formato YAML", "steps")
+            except yamllite.YamlError as exc:
+                raise ValidationError(f"Error de sintaxis en 'steps': {exc.message}", "steps") from exc
+
+        preconditions = []
+        if isinstance(preconditions_raw, list):
+            preconditions = [str(p).strip() for p in preconditions_raw if str(p).strip()]
+        elif isinstance(preconditions_raw, str):
+            preconditions = [
+                line.strip().lstrip("- ")
+                for line in preconditions_raw.replace(",", "\n").splitlines()
+                if line.strip()
+            ]
+
+        env_dict = {}
+        if isinstance(env_raw, dict):
+            env_dict = {str(k): str(v) for k, v in env_raw.items()}
+
+        jira = {"key": case_id}
+        if parent:
+            jira["parent"] = parent
+        model_dict = {
+            "id": case_id,
+            "title": title,
+            "module": module,
+            "jira": jira,
+            "priority": priority,
+            "preconditions": preconditions,
+            "env": env_dict,
+            "steps": parsed_steps,
+            "teardown": [],
+        }
+        if not parsed_steps:
+            model_dict["status"] = "not_implemented"
+        header = (
+            "# Modelo de caso declarativo. Edite los pasos y ejecute 'cases compile'.\n"
+            "# Vocabulario y reglas: qa/engine/README.md\n"
+        )
+        custom_model_text = header + yamllite.dumps(model_dict)
+
     argv = ["cases", "new", case_id, "--module", module, "--title", title, "--priority", priority]
     if parent:
         argv.extend(["--jira-parent", parent])
-    if _flag(payload, "no_plan", False):
+    if no_plan:
         argv.append("--no-plan")
-    if _flag(payload, "dry_run", False):
+    if dry_run:
         argv.append("--dry-run")
-    return engineproc.run_engine(config, record.config_path, record.directory, argv)
+
+    result = engineproc.run_engine(config, record.config_path, record.directory, argv)
+    if result.exit_code != 0 or dry_run:
+        return result
+
+    if custom_model_text:
+        model_file = record.directory / "functional" / "models" / module / f"{case_id}.yaml"
+        model_file.parent.mkdir(parents=True, exist_ok=True)
+        model_file.write_text(custom_model_text, encoding="utf-8")
+
+        if should_compile or parsed_steps:
+            compile_argv = ["cases", "compile", "--case", case_id]
+            compile_result = engineproc.run_engine(
+                config, record.config_path, record.directory, compile_argv
+            )
+            if compile_result.exit_code != 0:
+                return compile_result
+
+    return result
 
 
 def _csv_text(config: StudioConfig, payload: dict) -> str:

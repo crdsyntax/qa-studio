@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -13,7 +14,7 @@ import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlsplit
 
 if __package__ in (None, ""):
@@ -22,10 +23,10 @@ if __package__ in (None, ""):
 from engine import adb_wifi as engine_adb_wifi  # noqa: E402
 from engine import device as engine_device  # noqa: E402
 from engine import deviceinfo as engine_deviceinfo  # noqa: E402
-from studio import __version__, catalog, commands, devices, engineproc, jobs, updater
+from studio import __version__, catalog, cloud, commands, devices, engineproc, jobs, updater
 from studio.config import StudioConfig, is_loopback
 
-VIEWS = ("projects", "cases", "intake", "device", "run", "results")
+VIEWS = ("projects", "cases", "intake", "device", "run", "results", "settings")
 STATIC_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
@@ -282,11 +283,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         if method == "GET":
             self._api_get(parts, query)
         elif method == "POST":
-            self._api_post(parts)
+            self._api_post(parts, query)
         else:
             raise ApiError(405, "method", "metodo no permitido")
 
     def _api_get(self, parts: list[str], query: str) -> None:
+        if parts == ["api", "cloud", "status"]:
+            self._query(query, set())
+            self._cloud_status()
+            return
         if parts == ["api", "health"]:
             self._json(
                 {
@@ -365,7 +370,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
         raise ApiError(404, "not_found", "ruta no encontrada")
 
-    def _api_post(self, parts: list[str]) -> None:
+    def _api_post(self, parts: list[str], query: str) -> None:
+        if parts == ["api", "cloud", "config"]:
+            self._cloud_configure()
+            return
+        if parts == ["api", "cloud", "test"]:
+            self._cloud_test()
+            return
+        if parts == ["api", "cloud", "push"]:
+            self._cloud_sync(query, cloud.push)
+            return
+        if parts == ["api", "cloud", "pull"]:
+            self._cloud_sync(query, cloud.pull)
+            return
         if parts == ["api", "update", "download"]:
             self._download_update()
             return
@@ -412,7 +429,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 parsed = commands.parse_creation(result.stdout, result.stderr)
                 synced = ""
                 if result.exit_code == 0:
-                    synced = catalog.ensure_registry(self.config, record)[1]
+                    synced = catalog.ensure_registry(self.config, record, force=True)[1]
                 self._json(self._engine(result, extra={**parsed, "registry": synced}))
                 return
             if rest == ["cases", "import"]:
@@ -601,6 +618,99 @@ class StudioHandler(BaseHTTPRequestHandler):
             raise ApiError(code_status, "update", message) from error
         self._json({"update": result})
 
+    def _cloud_status(self) -> None:
+        config = cloud.load_config()
+        remote_entries: dict[str, dict[str, Any]] = {}
+        remote_error = ""
+        if config["mode"] == "cloud":
+            try:
+                remote_entries = {
+                    entry["name"]: entry for entry in cloud.remote_databases(config)
+                }
+            except cloud.CloudError as error:
+                remote_error = str(error)
+        records = catalog.load_projects(self.config.projects_root, self.config.extra_projects)
+        projects: list[dict[str, Any]] = []
+        for record in records:
+            try:
+                state = cloud.status(
+                    record.key,
+                    config,
+                    catalog.db_path(record),
+                    remote_entries=remote_entries,
+                    remote_error=remote_error,
+                )["project"]
+            except cloud.CloudError as error:
+                state = {
+                    "id": record.key,
+                    "remote_name": "",
+                    "remote_error": str(error),
+                    "conflict": False,
+                }
+            state["name"] = record.name
+            state["platform"] = record.platform
+            projects.append(state)
+        self._json({"cloud": cloud.public_config(config), "projects": projects})
+
+    def _cloud_configure(self) -> None:
+        body = self._body()
+        commands._reject_unknown(body, {"mode", "base_url", "token", "ca_pem", "auto_sync"})
+        config = cloud.load_config()
+        if "mode" in body:
+            mode = body.get("mode")
+            if not isinstance(mode, str) or mode.strip().lower() not in cloud.MODES:
+                raise ApiError(400, "mode", "mode debe ser 'local' o 'cloud'", "mode")
+            config["mode"] = mode.strip().lower()
+        if "base_url" in body:
+            raw_url = body.get("base_url")
+            if not isinstance(raw_url, str):
+                raise ApiError(400, "base_url", "base_url debe ser texto", "base_url")
+            try:
+                config["base_url"] = cloud.normalize_base_url(raw_url)
+            except cloud.CloudError as error:
+                raise ApiError(error.status, error.code, str(error), "base_url") from error
+        if "token" in body:
+            token = body.get("token")
+            if token is None:
+                token = ""
+            if not isinstance(token, str):
+                raise ApiError(400, "token", "token debe ser texto", "token")
+            if token.strip():
+                config["token"] = token.strip()
+        if "ca_pem" in body:
+            ca_pem = body.get("ca_pem")
+            if not isinstance(ca_pem, str):
+                raise ApiError(400, "ca_pem", "ca_pem debe ser texto", "ca_pem")
+            config["ca_pem"] = ca_pem.strip()
+        if "auto_sync" in body:
+            config["auto_sync"] = commands._flag(body, "auto_sync", False)
+        try:
+            cloud.save_config(config)
+        except cloud.CloudError as error:
+            raise ApiError(error.status, error.code, str(error)) from error
+        self._json({"cloud": cloud.public_config(config)})
+
+    def _cloud_test(self) -> None:
+        body = self._body()
+        commands._reject_unknown(body, set())
+        try:
+            result = cloud.test_connection()
+        except cloud.CloudError as error:
+            raise ApiError(error.status, error.code, str(error)) from error
+        self._json({"connection": result})
+
+    def _cloud_sync(self, query: str, action: Callable[..., dict[str, Any]]) -> None:
+        params = self._query(query, {"project"})
+        project_id = params.get("project", "").strip()
+        if not project_id:
+            raise ApiError(400, "project", "falta el parametro project", "project")
+        record = self._project(project_id)
+        try:
+            result = action(record.key, db_path=catalog.db_path(record))
+        except cloud.CloudError as error:
+            raise ApiError(error.status, error.code, str(error)) from error
+        self._json(result)
+
     def _query(self, query: str, allowed: set[str]) -> dict[str, str]:
         values = parse_qs(query, keep_blank_values=True)
         unknown = sorted(set(values) - allowed)
@@ -630,7 +740,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         self._json(payload)
 
     def _cases(self, record: catalog.ProjectRecord, query: str) -> None:
-        params = self._query(query, {"module", "state", "source", "q", "limit"})
+        params = self._query(query, {"module", "state", "source", "q", "limit", "page", "page_size"})
         module = params.get("module", "")
         if module and module not in record.modules:
             raise ApiError(400, "module", f"el modulo {module!r} no esta declarado", "module")
@@ -651,6 +761,23 @@ class StudioHandler(BaseHTTPRequestHandler):
                 raise ApiError(400, "limit", "limit debe ser un entero", "limit") from exc
             if limit < 1 or limit > 1000:
                 raise ApiError(400, "limit", "limit debe estar entre 1 y 1000", "limit")
+        page = 0
+        if params.get("page"):
+            try:
+                page = int(params["page"])
+            except ValueError as exc:
+                raise ApiError(400, "page", "page debe ser un entero", "page") from exc
+            if page < 1:
+                raise ApiError(400, "page", "page debe ser mayor o igual a 1", "page")
+        page_size = 0
+        if params.get("page_size"):
+            try:
+                page_size = int(params["page_size"])
+            except ValueError as exc:
+                raise ApiError(400, "page_size", "page_size debe ser un entero", "page_size") from exc
+            if page_size < 1 or page_size > 200:
+                raise ApiError(400, "page_size", "page_size debe estar entre 1 y 200", "page_size")
+
         synced, output = catalog.ensure_registry(self.config, record)
         if not synced:
             raise ApiError(
@@ -658,11 +785,44 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "registry",
                 "no se pudo sincronizar el registro: " + output.strip(),
             )
+        total = catalog.count_cases(record, module=module, state=state, source=source, text=text)
+        if page > 0:
+            effective_page_size = page_size or 25
+            offset = (page - 1) * effective_page_size
+            rows = catalog.list_cases(
+                record,
+                module=module,
+                state=state,
+                source=source,
+                text=text,
+                limit=effective_page_size,
+                offset=offset,
+            )
+            total_pages = max(1, math.ceil(total / effective_page_size)) if total > 0 else 1
+            self._json(
+                {
+                    "project": record.key,
+                    "total": total,
+                    "page": page,
+                    "page_size": effective_page_size,
+                    "total_pages": total_pages,
+                    "cases": rows,
+                    "modules": list(record.modules),
+                    "states": list(CASE_STATES),
+                }
+            )
+            return
+
         rows = catalog.list_cases(record, module=module, state=state, source=source, text=text, limit=limit)
+        effective_page_size = limit if limit > 0 else (len(rows) or 1)
+        total_pages = max(1, math.ceil(total / effective_page_size)) if total > 0 else 1
         self._json(
             {
                 "project": record.key,
-                "total": len(rows),
+                "total": total,
+                "page": 1,
+                "page_size": effective_page_size,
+                "total_pages": total_pages,
                 "cases": rows,
                 "modules": list(record.modules),
                 "states": list(CASE_STATES),
@@ -858,7 +1018,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send(200, target.read_bytes(), content_type, cache="no-cache", head_only=head_only)
             return
         view = "projects"
-        if path not in ("/", "/projects", "/cases", "/intake", "/device", "/run", "/results"):
+        if path not in ("/", "/projects", "/cases", "/intake", "/device", "/run", "/results", "/settings"):
             raise ApiError(404, "not_found", "pantalla no encontrada")
         if path != "/" and path != "/projects":
             view = path.lstrip("/")

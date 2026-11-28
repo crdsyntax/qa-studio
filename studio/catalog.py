@@ -477,10 +477,10 @@ def _query(record: ProjectRecord, sql: str, values: Iterable[Any] = ()) -> list[
         connection.close()
 
 
-def ensure_registry(config: StudioConfig, record: ProjectRecord) -> tuple[bool, str]:
+def ensure_registry(config: StudioConfig, record: ProjectRecord, force: bool = False) -> tuple[bool, str]:
     """Sincroniza registry.db cuando falta o quedo anterior al plan o a los modelos."""
     path = db_path(record)
-    stale = not path.is_file()
+    stale = force or not path.is_file()
     if not stale:
         try:
             db_stamp = path.stat().st_mtime
@@ -530,6 +530,7 @@ def list_cases(
     source: str = "",
     text: str = "",
     limit: int = 0,
+    offset: int = 0,
 ) -> list[dict]:
     clauses: list[str] = []
     values: list[Any] = []
@@ -556,7 +557,45 @@ def list_cases(
     if limit:
         sql += " LIMIT ?"
         values.append(limit)
+        if offset:
+            sql += " OFFSET ?"
+            values.append(offset)
+    elif offset:
+        sql += " LIMIT -1 OFFSET ?"
+        values.append(offset)
     return _query(record, sql, values)
+
+
+def count_cases(
+    record: ProjectRecord,
+    module: str = "",
+    state: str = "",
+    source: str = "",
+    text: str = "",
+) -> int:
+    clauses: list[str] = []
+    values: list[Any] = []
+    if module:
+        clauses.append("lower(module) = ?")
+        values.append(module.lower())
+    if state:
+        clauses.append("lower(state) = ?")
+        values.append(state.lower())
+    if source:
+        clauses.append("lower(source) = ?")
+        values.append(source.lower())
+    if text:
+        needle = f"%{text}%"
+        clauses.append(
+            "(id LIKE ? OR title LIKE ? OR module LIKE ? OR jira_key LIKE ? OR jira_parent LIKE ? "
+            "OR model_path LIKE ? OR yaml_path LIKE ?)"
+        )
+        values.extend([needle] * 7)
+    sql = "SELECT COUNT(*) as count FROM cases"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    rows = _query(record, sql, values)
+    return int(rows[0]["count"]) if rows else 0
 
 
 def get_case(record: ProjectRecord, case_id: str) -> dict | None:

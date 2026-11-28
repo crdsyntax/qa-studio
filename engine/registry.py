@@ -18,7 +18,7 @@ from engine import RunnerError
 from engine import casemodel
 from engine import compiler
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 COLUMNS = (
     "id",
     "module",
@@ -39,6 +39,7 @@ COLUMNS = (
     "last_run_id",
     "last_run_at",
     "sort_index",
+    "content",
 )
 
 
@@ -67,6 +68,7 @@ class CaseEntry:
     last_run_id: str = ""
     last_run_at: str = ""
     sort_index: int = 0
+    content: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {column: getattr(self, column) for column in COLUMNS}
@@ -359,6 +361,17 @@ def collect(
                 fallback_module = yaml_entry["path"].parent.relative_to(project.cases_dir).parts[0]
             except (ValueError, IndexError):
                 fallback_module = yaml_entry["path"].parent.name
+        content = ""
+        if model is not None and model.path.is_file():
+            try:
+                content = model.path.read_text(encoding="utf-8")
+            except OSError:
+                content = ""
+        elif yaml_entry is not None and yaml_entry["path"].is_file():
+            try:
+                content = yaml_entry["path"].read_text(encoding="utf-8")
+            except OSError:
+                content = ""
         inventory.entries.append(
             CaseEntry(
                 id=case_id,
@@ -388,6 +401,7 @@ def collect(
                 last_run_id=str(result.get("run_id") or ""),
                 last_run_at=str(result.get("run_at") or ""),
                 sort_index=position,
+                content=content,
             )
         )
     return inventory
@@ -409,13 +423,16 @@ def write_inventory(path: Path, inventory: Inventory) -> None:
             "id TEXT PRIMARY KEY, module TEXT, title TEXT, state TEXT, source TEXT, "
             "model_path TEXT, yaml_path TEXT, jira_key TEXT, jira_parent TEXT, priority TEXT, "
             "automation TEXT, in_plan INTEGER, model_hash TEXT, reason TEXT, last_status TEXT, "
-            "last_duration_s REAL, last_run_id TEXT, last_run_at TEXT, sort_index INTEGER)"
+            "last_duration_s REAL, last_run_id TEXT, last_run_at TEXT, sort_index INTEGER, "
+            "content TEXT)"
         )
         existing_columns = {
             str(row[1]) for row in connection.execute("PRAGMA table_info(cases)")
         }
         if "reason" not in existing_columns:
             connection.execute("ALTER TABLE cases ADD COLUMN reason TEXT")
+        if "content" not in existing_columns:
+            connection.execute("ALTER TABLE cases ADD COLUMN content TEXT")
         connection.execute(
             "CREATE TABLE IF NOT EXISTS issues ("
             "severity TEXT, rule TEXT, case_id TEXT, path TEXT, line INTEGER, message TEXT)"
@@ -480,6 +497,7 @@ def search(
     state: str = "",
     text: str = "",
     limit: int = 0,
+    offset: int = 0,
 ) -> list[dict]:
     connection = open_db(project)
     try:
@@ -508,8 +526,50 @@ def search(
         if limit:
             query += " LIMIT ?"
             values.append(limit)
+            if offset:
+                query += " OFFSET ?"
+                values.append(offset)
+        elif offset:
+            query += " LIMIT -1 OFFSET ?"
+            values.append(offset)
         rows = [dict(row) for row in connection.execute(query, values)]
         return rows
+    finally:
+        connection.close()
+
+
+def count_search(
+    project,
+    case_id: str = "",
+    module: str = "",
+    state: str = "",
+    text: str = "",
+) -> int:
+    connection = open_db(project)
+    try:
+        clauses: list[str] = []
+        values: list[Any] = []
+        if case_id:
+            clauses.append("id = ?")
+            values.append(case_id)
+        if module:
+            clauses.append("lower(module) = ?")
+            values.append(module.lower())
+        if state:
+            clauses.append("lower(state) = ?")
+            values.append(state.lower())
+        if text:
+            clause = (
+                "(id LIKE ? OR title LIKE ? OR module LIKE ? OR jira_key LIKE ? OR jira_parent LIKE ? "
+                "OR model_path LIKE ? OR yaml_path LIKE ?)"
+            )
+            clauses.append(clause)
+            values.extend([f"%{text}%"] * 7)
+        query = "SELECT COUNT(*) FROM cases"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        row = connection.execute(query, values).fetchone()
+        return int(row[0]) if row else 0
     finally:
         connection.close()
 
@@ -545,6 +605,7 @@ __all__ = [
     "Inventory",
     "RegistryError",
     "collect",
+    "count_search",
     "database_exists",
     "db_path",
     "issues",

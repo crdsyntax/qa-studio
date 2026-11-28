@@ -13,6 +13,7 @@ SCREENS = {
     "device": "Dispositivo",
     "run": "Ejecución",
     "results": "Resultados",
+    "settings": "Ajustes",
 }
 
 

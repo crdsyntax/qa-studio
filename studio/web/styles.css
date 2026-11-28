@@ -767,8 +767,77 @@ fieldset {
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-top-left-radius: var(--radius);
+  border-top-right-radius: var(--radius);
   box-shadow: var(--shadow);
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-top: none;
+  border-bottom-left-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+  font-size: 0.84rem;
+}
+
+.pagination-info {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pagination-controls select {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.code-area {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.modal-wide {
+  width: min(56rem, calc(100vw - 2rem));
+}
+
+.form-hint {
+  display: block;
+  font-size: 0.76rem;
+  margin-top: 0.25rem;
+}
+
+.case-content-block {
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.case-content-block strong {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  margin-bottom: 0.4rem;
 }
 
 .table-wrap table {

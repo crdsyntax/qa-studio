@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const VIEWS = ["projects", "cases", "intake", "device", "run", "results"];
+  const VIEWS = ["projects", "cases", "intake", "device", "run", "results", "settings"];
   const STORAGE_KEY = "qa-studio-project";
   const POLL_MS = 1500;
 
@@ -18,7 +18,13 @@
     logSeq: 0,
     pollTimer: null,
     runDetail: null,
-    caseContext: null
+    caseContext: null,
+    casesPage: 1,
+    casesPageSize: 25,
+    casesTotal: 0,
+    casesTotalPages: 1,
+    cloud: null,
+    cloudResults: {}
   };
 
   const el = (id) => document.getElementById(id);
@@ -382,6 +388,7 @@
     fillModuleSelect(el("filter-module"), modules, true);
     fillModuleSelect(el("new-module"), modules, false);
     fillModuleSelect(el("import-module"), modules, false);
+    if (el("declarative-module")) fillModuleSelect(el("declarative-module"), modules, false);
     const checks = el("run-modules");
     checks.innerHTML = modules.length
       ? modules
@@ -439,9 +446,191 @@
     if (render) await renderView(state.view);
   }
 
+  function cloudShortSha(value) {
+    return value ? String(value).slice(0, 12) : "—";
+  }
+
+  function cloudSize(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) return "—";
+    if (number < 1024) return `${number} B`;
+    if (number < 1048576) return `${(number / 1024).toFixed(1)} KB`;
+    return `${(number / 1048576).toFixed(1)} MB`;
+  }
+
+  function renderCloud(data) {
+    state.cloud = data;
+    const cloud = data.cloud || {};
+    const mode = cloud.mode === "cloud" ? "cloud" : "local";
+    el("cloud-mode").value = mode;
+    const baseInput = el("cloud-base-url");
+    if (document.activeElement !== baseInput) baseInput.value = cloud.base_url || "";
+    const caInput = el("cloud-ca");
+    if (document.activeElement !== caInput) caInput.value = cloud.ca_pem || "";
+    el("cloud-auto-sync").checked = Boolean(cloud.auto_sync);
+    const tokenInput = el("cloud-token");
+    tokenInput.value = "";
+    tokenInput.placeholder = cloud.has_token ? "•••• (token guardado)" : "Token de acceso";
+    const hint = el("cloud-token-hint");
+    hint.hidden = !cloud.has_token;
+    hint.textContent = cloud.has_token
+      ? "Hay un token guardado. Deje el campo vacío para conservarlo."
+      : "";
+    const projects = Array.isArray(data.projects) ? data.projects : [];
+    if (!projects.length) {
+      rows("cloud-projects-body", 5, "No hay proyectos registrados en el catálogo.");
+      return;
+    }
+    const active = mode === "cloud";
+    el("cloud-projects-body").innerHTML = projects
+      .map((project) => {
+        const local = project.local || {};
+        const remote = project.remote || {};
+        const localLabel = local.exists
+          ? `${cloudShortSha(local.sha256)} · ${cloudSize(local.bytes)}`
+          : "Sin registro local";
+        const remoteLabel =
+          remote && remote.name
+            ? `v${remote.version} · ${cloudShortSha(remote.sha256)}`
+            : project.remote_error
+              ? "No disponible"
+              : "Sin publicar";
+        const resultLines = [];
+        if (project.last_synced_at) {
+          resultLines.push(
+            `Última sincronización: ${project.last_synced_at} · v${project.last_version}`
+          );
+        } else {
+          resultLines.push("Sin sincronizar");
+        }
+        if (project.conflict) resultLines.push("Hay cambios locales sin subir.");
+        const result = state.cloudResults[project.id];
+        if (result) resultLines.push(result);
+        const pushDisabled = !active || !local.exists;
+        const pullDisabled = !active || !(remote && remote.name);
+        return `<tr>
+          <td><strong>${esc(project.name || project.id)}</strong><br><span class="muted mono">${esc(
+            project.remote_name || ""
+          )}</span></td>
+          <td class="mono">${esc(localLabel)}</td>
+          <td class="mono">${esc(remoteLabel)}</td>
+          <td class="muted">${resultLines.map((line) => esc(line)).join("<br>")}</td>
+          <td>
+            <div class="actions">
+              <button type="button" class="button small primary" data-action="cloud-push" data-id="${esc(
+                project.id
+              )}"${pushDisabled ? " disabled" : ""}>Subir</button>
+              <button type="button" class="button small tonal" data-action="cloud-pull" data-id="${esc(
+                project.id
+              )}"${pullDisabled ? " disabled" : ""}>Bajar</button>
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function loadCloud() {
+    setStatus("cloud-status", "working", "Consultando el estado de sincronización…");
+    try {
+      const data = await api("/api/cloud/status");
+      renderCloud(data);
+      const cloud = data.cloud || {};
+      const failure = (data.projects || []).find((project) => project.remote_error);
+      if (cloud.mode !== "cloud") {
+        setStatus("cloud-status", "", "Modo local: el registro no se sincroniza con la nube.");
+      } else if (failure) {
+        setStatus("cloud-status", "error", failure.remote_error);
+      } else {
+        setStatus("cloud-status", "ok", `Conectado a ${cloud.base_url}.`);
+      }
+    } catch (error) {
+      setStatus("cloud-status", "error", error.message);
+      throw error;
+    }
+  }
+
+  async function saveCloud(event) {
+    event.preventDefault();
+    const body = {
+      mode: el("cloud-mode").value,
+      base_url: el("cloud-base-url").value.trim(),
+      ca_pem: el("cloud-ca").value.trim(),
+      auto_sync: el("cloud-auto-sync").checked
+    };
+    const token = el("cloud-token").value.trim();
+    if (token) body.token = token;
+    setStatus("cloud-status", "working", "Guardando la configuración…");
+    try {
+      await post("/api/cloud/config", body);
+      toast("Configuración de nube guardada.");
+      await loadCloud();
+    } catch (error) {
+      setStatus("cloud-status", "error", error.message);
+      toast(error.message, "error");
+    }
+  }
+
+  async function testCloudConnection() {
+    setStatus("cloud-status", "working", "Probando la conexión con el servidor…");
+    try {
+      const data = await post("/api/cloud/test", {});
+      const connection = data.connection || {};
+      const databases = Array.isArray(connection.databases) ? connection.databases.length : 0;
+      setStatus(
+        "cloud-status",
+        "ok",
+        `Conexión correcta con ${connection.service || "el servidor"} (${databases} base${
+          databases === 1 ? "" : "s"
+        } visible${databases === 1 ? "" : "s"}).`
+      );
+      toast("Conexión verificada.");
+    } catch (error) {
+      setStatus("cloud-status", "error", error.message);
+      toast(error.message, "error");
+    }
+  }
+
+  async function cloudSync(projectId, operation) {
+    const verb = operation === "push" ? "Subiendo" : "Bajando";
+    setStatus("cloud-status", "working", `${verb} el registro de ${projectId}…`);
+    try {
+      const result = await post(
+        `/api/cloud/${operation}?project=${encodeURIComponent(projectId)}`,
+        {}
+      );
+      let message = "";
+      if (operation === "push") {
+        message = `Registro de ${projectId} subido: versión ${result.version}.`;
+      } else if (result.changed === false) {
+        message = `${projectId}: el registro local ya coincide con la versión remota.`;
+      } else {
+        message = `Registro de ${projectId} descargado: versión ${result.version}${
+          result.backup ? " (respaldo local creado)" : ""
+        }.`;
+      }
+      const stamp = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+      state.cloudResults[projectId] = `${
+        operation === "push" ? "Subida" : "Descarga"
+      } correcta · ${stamp}`;
+      toast(message);
+      await loadCloud();
+    } catch (error) {
+      const stamp = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+      state.cloudResults[projectId] = `Error · ${stamp}: ${error.message}`;
+      setStatus("cloud-status", "error", error.message);
+      if (state.cloud) renderCloud(state.cloud);
+      toast(error.message, "error");
+    }
+  }
+
   async function renderView(view) {
     if (view === "projects") {
       renderProjects();
+      return;
+    }
+    if (view === "settings") {
+      await loadCloud();
       return;
     }
     if (!state.project) {
@@ -500,10 +689,17 @@
     if (caseState) params.set("state", caseState);
     if (source) params.set("source", source);
     if (text) params.set("q", text);
+    params.set("page", String(state.casesPage || 1));
+    params.set("page_size", String(state.casesPageSize || 25));
     const suffix = params.toString() ? `?${params.toString()}` : "";
     if (!silentStatus) setStatus("cases-status", "working", "Consultando el registro…");
     try {
       const data = await api(`/api/projects/${encodeURIComponent(projectId())}/cases${suffix}`);
+      state.casesTotal = data.total;
+      state.casesPage = data.page || 1;
+      state.casesPageSize = data.page_size || 25;
+      state.casesTotalPages = data.total_pages || 1;
+      renderPagination(data);
       const body = el("cases-body");
       if (!data.cases.length) {
         rows("cases-body", 6, "No se encontraron casos con los filtros seleccionados.");
@@ -546,7 +742,7 @@
         .map((key) => `${key}: ${counts[key]}`)
         .join(" · ");
       if (!silentStatus) {
-        setStatus("cases-status", "", `${data.total} caso(s) mostrados${detail ? ` · ${detail}` : ""}`);
+        setStatus("cases-status", "", `${data.total} caso(s) en total${detail ? ` · ${detail}` : ""}`);
       }
     } catch (error) {
       if (!silentStatus) {
@@ -554,6 +750,38 @@
       }
       rows("cases-body", 6, error.message);
     }
+  }
+
+  function renderPagination(data) {
+    const page = data.page || 1;
+    const totalPages = data.total_pages || 1;
+    const total = data.total || 0;
+    const pageSize = data.page_size || 25;
+
+    const pageInfo = el("cases-page-info");
+    const pageRange = el("cases-page-range");
+    const pageSizeSelect = el("cases-page-size");
+    if (pageSizeSelect) pageSizeSelect.value = String(pageSize);
+
+    if (total === 0) {
+      if (pageInfo) pageInfo.textContent = "Sin resultados";
+      if (pageRange) pageRange.textContent = "";
+    } else {
+      const start = (page - 1) * pageSize + 1;
+      const end = Math.min(total, page * pageSize);
+      if (pageInfo) pageInfo.textContent = `Página ${page} de ${totalPages}`;
+      if (pageRange) pageRange.textContent = `(${start}–${end} de ${total})`;
+    }
+
+    const firstBtn = document.querySelector('[data-action="cases-first-page"]');
+    const prevBtn = document.querySelector('[data-action="cases-prev-page"]');
+    const nextBtn = document.querySelector('[data-action="cases-next-page"]');
+    const lastBtn = document.querySelector('[data-action="cases-last-page"]');
+
+    if (firstBtn) firstBtn.disabled = page <= 1;
+    if (prevBtn) prevBtn.disabled = page <= 1;
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+    if (lastBtn) lastBtn.disabled = page >= totalPages;
   }
 
   function caseRowHtml(item, showOutput) {
@@ -577,6 +805,7 @@
       </dl>
       ${reason ? `<div class="case-reason-block"><strong>Motivo</strong><p>${esc(reason)}</p></div>` : ""}
       ${hint ? `<p class="case-hint muted">${esc(hint)}</p>` : ""}
+      ${item.content ? `<div class="case-content-block"><strong>Definición en SQLite</strong><pre class="output-pre mono">${esc(item.content)}</pre></div>` : ""}
       <div class="actions modal-actions">
         <button type="button" class="button small" data-action="validate-case-dialog" data-id="${esc(item.id)}">Validar</button>
         <button type="button" class="button small" data-action="compile-case-dialog" data-id="${esc(item.id)}"${compileDisabled ? ' disabled aria-disabled="true"' : ""}${hint ? ` title="${esc(hint)}"` : ""}>Compilar</button>
@@ -968,6 +1197,78 @@
     return items.length;
   }
 
+  function openNewDeclarativeCase() {
+    if (!state.project) return toast("Seleccione un proyecto.", "error");
+    const dialog = el("new-case-dialog");
+    if (!dialog) return;
+    const modules = state.project.modules || [];
+    fillModuleSelect(el("declarative-module"), modules, false);
+    const filterMod = el("filter-module").value;
+    if (filterMod) el("declarative-module").value = filterMod;
+    el("declarative-id").value = "";
+    el("declarative-title").value = "";
+    el("declarative-parent").value = "";
+    el("declarative-priority").value = "media";
+    el("declarative-preconditions").value = "";
+    el("declarative-steps").value = "- tap: { testId: boton-accion }\n- assert: { testId: vista-resultado, state: visible }";
+    el("declarative-compile").checked = true;
+    setStatus("new-case-status", "", "");
+    document.body.classList.add("modal-open");
+    if (!dialog.open && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    }
+    el("declarative-id").focus({ preventScroll: true });
+  }
+
+  function closeNewCaseDialog() {
+    const dialog = el("new-case-dialog");
+    if (dialog && dialog.open) dialog.close();
+    document.body.classList.remove("modal-open");
+  }
+
+  async function submitNewDeclarativeCase(event) {
+    event.preventDefault();
+    if (!state.project) return toast("Seleccione un proyecto.", "error");
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const body = {
+      id: el("declarative-id").value.trim(),
+      module: el("declarative-module").value,
+      title: el("declarative-title").value.trim(),
+      jira_parent: el("declarative-parent").value.trim(),
+      priority: el("declarative-priority").value,
+      steps_yaml: el("declarative-steps").value.trim(),
+      compile: el("declarative-compile").checked
+    };
+    const prec = el("declarative-preconditions").value.trim();
+    if (prec) body.preconditions = prec;
+
+    button.disabled = true;
+    setStatus("new-case-status", "working", "Guardando y registrando en SQLite…");
+    try {
+      const payload = await post(`/api/projects/${encodeURIComponent(projectId())}/cases/new`, body);
+      if (payload.exit_code === 0) {
+        closeNewCaseDialog();
+        state.casesPage = 1;
+        await loadProjects();
+        await loadCases();
+        toast(`Caso declarativo ${body.id} registrado en SQLite.`);
+      } else {
+        const errorMsg =
+          (payload.errors && payload.errors[0] && payload.errors[0].message) ||
+          payload.output ||
+          "Error al registrar el caso";
+        setStatus("new-case-status", "error", errorMsg);
+        toast(errorMsg, "error");
+      }
+    } catch (error) {
+      setStatus("new-case-status", "error", error.message);
+      toast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function submitNew(event) {
     event.preventDefault();
     if (!state.project) return toast("Seleccione un proyecto.", "error");
@@ -981,14 +1282,19 @@
       priority: el("new-priority").value,
       dry_run: el("new-dry").checked
     };
+    const stepsInput = el("new-steps");
+    if (stepsInput && stepsInput.value.trim()) {
+      body.steps_yaml = stepsInput.value.trim();
+      body.compile = true;
+    }
     button.disabled = true;
-    setStatus("intake-status", "working", "Creando esqueleto…");
+    setStatus("intake-status", "working", "Creando esqueleto o caso declarativo…");
     try {
       const payload = await post(`/api/projects/${encodeURIComponent(projectId())}/cases/new`, body);
       const created = renderIntake(payload, [body.id]);
       if (created) {
         await loadProjects();
-        toast(`Esqueleto ${body.id} creado. Complete los pasos en el modelo YAML.`);
+        toast(`Caso ${body.id} registrado en SQLite.`);
       } else {
         toast(`El motor rechazó el alta de ${body.id}.`, "error");
       }
@@ -2457,7 +2763,34 @@
         el("filter-state").value = "";
         el("filter-source").value = "";
         el("filter-text").value = "";
+        state.casesPage = 1;
         loadCases();
+      },
+      "open-new-declarative-case": () => openNewDeclarativeCase(),
+      "close-new-case-dialog": () => closeNewCaseDialog(),
+      "cases-first-page": () => {
+        if (state.casesPage > 1) {
+          state.casesPage = 1;
+          loadCases();
+        }
+      },
+      "cases-prev-page": () => {
+        if (state.casesPage > 1) {
+          state.casesPage--;
+          loadCases();
+        }
+      },
+      "cases-next-page": () => {
+        if (state.casesPage < state.casesTotalPages) {
+          state.casesPage++;
+          loadCases();
+        }
+      },
+      "cases-last-page": () => {
+        if (state.casesPage < state.casesTotalPages) {
+          state.casesPage = state.casesTotalPages;
+          loadCases();
+        }
       },
       "view-case": () => viewCase(id, trigger),
       "validate-case": () => withButtonFeedback(trigger, "Validando…", () => validateCase(id)),
@@ -2519,6 +2852,10 @@
       "check-update": () => checkUpdates(false),
       "download-update": () => downloadUpdatePackage(),
       "apply-update": () => applySystemUpdate(),
+      "reload-cloud": () => loadCloud(),
+      "cloud-test": () => withButtonFeedback(trigger, "Probando…", () => testCloudConnection()),
+      "cloud-push": () => withButtonFeedback(trigger, "Subiendo…", () => cloudSync(id, "push")),
+      "cloud-pull": () => withButtonFeedback(trigger, "Bajando…", () => cloudSync(id, "pull")),
       "close-run": () => {
         el("run-detail").hidden = true;
       }
@@ -2575,8 +2912,34 @@
 
   el("cases-filters").addEventListener("submit", (event) => {
     event.preventDefault();
+    state.casesPage = 1;
     loadCases();
   });
+
+  const casesPageSizeSelect = el("cases-page-size");
+  if (casesPageSizeSelect) {
+    casesPageSizeSelect.addEventListener("change", (event) => {
+      state.casesPageSize = parseInt(event.target.value, 10) || 25;
+      state.casesPage = 1;
+      loadCases();
+    });
+  }
+
+  const newCaseDialog = el("new-case-dialog");
+  if (newCaseDialog) {
+    newCaseDialog.addEventListener("click", (event) => {
+      if (event.target === newCaseDialog) closeNewCaseDialog();
+    });
+    newCaseDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeNewCaseDialog();
+    });
+  }
+
+  const newCaseForm = el("new-case-form");
+  if (newCaseForm) {
+    newCaseForm.addEventListener("submit", submitNewDeclarativeCase);
+  }
 
   el("new-form").addEventListener("submit", submitNew);
   el("import-form").addEventListener("submit", submitImport);
@@ -2595,6 +2958,9 @@
   }
   if (el("project-register-form")) {
     el("project-register-form").addEventListener("submit", submitRegisterProject);
+  }
+  if (el("cloud-form")) {
+    el("cloud-form").addEventListener("submit", saveCloud);
   }
 
   window.addEventListener("hashchange", () => {

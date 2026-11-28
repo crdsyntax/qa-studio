@@ -64,12 +64,26 @@ class ApiTestCase(unittest.TestCase):
             ("?source=yaml", 2),
             ("?q=FIX-02", 1),
             ("?q=inexistente", 0),
+            ("?page=1&page_size=1", 2),
         ):
             status, _headers, payload = self.harness.get(
                 f"/api/projects/_fixture/cases{query}"
             )
             self.assertEqual(status, 200, query)
             self.assertEqual(payload["total"], expected, query)
+            if "page" in query:
+                self.assertEqual(len(payload["cases"]), 1)
+                self.assertEqual(payload["page"], 1)
+                self.assertEqual(payload["page_size"], 1)
+                self.assertEqual(payload["total_pages"], 2)
+
+    def test_cases_pagination_navigation(self) -> None:
+        status, _headers, p1 = self.harness.get("/api/projects/_fixture/cases?page=1&page_size=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(p1["cases"][0]["id"], "FIX-01")
+        status, _headers, p2 = self.harness.get("/api/projects/_fixture/cases?page=2&page_size=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(p2["cases"][0]["id"], "FIX-02")
 
     def test_cases_filters_reject_unknown_values(self) -> None:
         for query in (
@@ -79,12 +93,16 @@ class ApiTestCase(unittest.TestCase):
             "?source=bogus",
             "?limit=0",
             "?limit=abc",
+            "?page=0",
+            "?page=abc",
+            "?page_size=0",
+            "?page_size=300",
         ):
             status, _headers, payload = self.harness.get(
                 f"/api/projects/_fixture/cases{query}"
             )
             self.assertEqual(status, 400, query)
-            self.assertIn(payload["error"]["code"], {"query", "module", "state", "source", "limit"})
+            self.assertIn(payload["error"]["code"], {"query", "module", "state", "source", "limit", "page", "page_size"})
         status, _headers, payload = self.harness.get(
             "/api/projects/_fixture/cases?module=inventado"
         )
@@ -153,6 +171,29 @@ class ApiTestCase(unittest.TestCase):
         self.assertNotEqual(payload["exit_code"], 0)
         self.assertTrue(payload["errors"])
         self.assertIn("ya existe", payload["errors"][0]["message"])
+
+    def test_new_declarative_case_with_steps_in_sqlite(self) -> None:
+        body = {
+            "id": "FIX-91",
+            "module": "demo",
+            "title": "Caso declarativo con pasos y persistencia SQLite",
+            "priority": "alta",
+            "preconditions": ["session", "online"],
+            "steps_yaml": "- tap: { testId: btn-demo }\n- assert: { testId: view-demo, state: visible }",
+            "compile": True,
+        }
+        status, _headers, payload = self.harness.post("/api/projects/_fixture/cases/new", body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["exit_code"], 0)
+
+        status, _headers, payload = self.harness.get("/api/projects/_fixture/cases?q=FIX-91")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["total"], 1)
+        case = payload["cases"][0]
+        self.assertEqual(case["id"], "FIX-91")
+        self.assertEqual(case["state"], "implemented")
+        self.assertEqual(case["source"], "model")
+        self.assertIn("btn-demo", case["content"])
 
     def test_new_case_rejects_invalid_input(self) -> None:
         base = {"id": "FIX-90", "module": "demo", "title": "Caso"}
