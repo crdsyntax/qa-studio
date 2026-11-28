@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+projects/*/registry.db
+projects/*/registry.db-journal
+projects/*/registry.db-wal
+projects/*/registry.db-shm
+projects/*/device-info.json
+projects/external.json
+reviews/
+dist/
+build/
+updates-worker/node_modules/
+updates-worker/.wrangler/

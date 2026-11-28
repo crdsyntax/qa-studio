@@ -1,0 +1,17 @@
+{
+  "name": "qa-studio-updates-worker",
+  "private": true,
+  "version": "0.1.7",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "r2:create": "wrangler r2 bucket create qa-studio-updates"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241230.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^3.109.2"
+  }
+}

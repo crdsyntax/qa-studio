@@ -1,0 +1,5 @@
+POWER MANAGER (dumpsys power)
+  mWakefulness=Awake
+  mWakefulnessChanging=false
+  Display Power: state=ON
+  mStayOn=false

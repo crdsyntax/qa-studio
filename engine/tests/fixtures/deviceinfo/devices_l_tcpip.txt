@@ -1,0 +1,3 @@
+List of devices attached
+192.0.2.40:5555      device product:DemoPhone_X1 model:DemoPhone_X1 device:DemoPhone_X1 transport_id:5
+

@@ -1,0 +1,7 @@
+appId: com.example.fixture
+name: FIX-02 caso ficticio con variable
+---
+- runFlow: ../../flows/launch.yaml
+- extendedWaitUntil:
+    visible: "Demo"
+- assertVisible: "Demo"

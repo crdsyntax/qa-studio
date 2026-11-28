@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=QA Studio
+GenericName=Entorno de Pruebas Funcionales
+Comment=Motor declarativo multi-proyecto y entorno local de ejecucion QA
+Exec=/usr/bin/qa-studio
+Icon=qa-studio
+Terminal=false
+Categories=Development;
+Keywords=QA;Testing;Maestro;Android;Web;Automation;
+StartupNotify=true
+StartupWMClass=qa-studio

@@ -1,0 +1,37 @@
+{
+  "id": "_fixture",
+  "name": "Proyecto ficticio",
+  "platform": "android",
+  "package": "com.example.fixture",
+  "appRoot": ".",
+  "outputRoot": "../../reviews/_fixture",
+  "devices": [
+    {
+      "serial": "FIXTURE-ANDROID-01",
+      "label": "Emulador ficticio",
+      "role": "primary"
+    }
+  ],
+  "session": {
+    "mode": "none"
+  },
+  "deviceInfo": {
+    "snapshot": "device-info.json",
+    "cache_ttl_s": 300
+  },
+  "modules": ["demo"],
+  "caseIdPattern": "(FIX-\\d+)",
+  "paths": {
+    "plan": "functional/data/plan.json",
+    "tiers": "functional/data/tiers.json",
+    "quarantine": "functional/data/quarantine.json",
+    "moduleMap": "functional/data/module_map.json",
+    "cases": "functional/cases",
+    "flows": "functional/flows",
+    "sanitize": "sanitize.json"
+  },
+  "report": {
+    "runPrefix": "functional",
+    "title": "Pruebas funcionales del proyecto ficticio"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "tiers": {
+    "smoke": {
+      "description": "Caso unico de humo del proyecto ficticio.",
+      "cases": [
+        {
+          "id": "FIX-01",
+          "justification": "Caso ficticio que valida el motor sin dispositivo."
+        }
+      ]
+    },
+    "module": {
+      "description": "Casos del modulo indicado con --module."
+    },
+    "full": {
+      "description": "Todos los casos automatizados del plan."
+    }
+  }
+}

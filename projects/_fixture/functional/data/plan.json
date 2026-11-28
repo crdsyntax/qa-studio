@@ -1,0 +1,23 @@
+{
+  "cases": [
+    {
+      "id": "FIX-01",
+      "title": "Caso ficticio de humo",
+      "module": "demo",
+      "automation": "auto",
+      "flow": "cases/demo/FIX-01.yaml",
+      "note": "Flujo trivial sin dispositivo real."
+    },
+    {
+      "id": "FIX-02",
+      "title": "Caso ficticio con variable de entorno",
+      "module": "demo",
+      "automation": "auto",
+      "flow": "cases/demo/FIX-02.yaml",
+      "env": {
+        "DEMO_VALUE": "42"
+      },
+      "note": "Flujo trivial sin dispositivo real."
+    }
+  ]
+}

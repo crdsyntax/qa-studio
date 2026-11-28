@@ -1,0 +1,48 @@
+{
+  "id": "_fixture-web",
+  "name": "Proyecto ficticio multiplataforma",
+  "appRoot": ".",
+  "outputRoot": "../../reviews/_fixture-web",
+  "session": {
+    "mode": "none"
+  },
+  "modules": ["demo"],
+  "caseIdPattern": "(FIX-\\d+)",
+  "paths": {
+    "plan": "functional/data/plan.json",
+    "tiers": "functional/data/tiers.json",
+    "quarantine": "functional/data/quarantine.json",
+    "moduleMap": "functional/data/module_map.json",
+    "cases": "functional/cases",
+    "flows": "functional/flows",
+    "sanitize": "sanitize.json"
+  },
+  "targets": [
+    {
+      "id": "android",
+      "label": "Emulador ficticio",
+      "platform": "android",
+      "package": "com.example.fixture",
+      "devices": [
+        {
+          "serial": "FIXTURE-ANDROID-01",
+          "label": "Emulador ficticio",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "label": "Web local",
+      "platform": "web",
+      "baseUrl": "http://127.0.0.1:9",
+      "browser": "chromium",
+      "headless": true,
+      "viewport": "1280x800"
+    }
+  ],
+  "report": {
+    "runPrefix": "functional",
+    "title": "Pruebas funcionales del proyecto ficticio multiplataforma"
+  }
+}

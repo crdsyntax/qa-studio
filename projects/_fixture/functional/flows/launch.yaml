@@ -1,0 +1,4 @@
+appId: com.example.fixture
+name: lanzamiento ficticio
+---
+- launchApp

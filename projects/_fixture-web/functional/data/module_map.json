@@ -1,0 +1,8 @@
+{
+  "mappings": [
+    {
+      "prefix": "src/demo",
+      "modules": ["demo"]
+    }
+  ]
+}

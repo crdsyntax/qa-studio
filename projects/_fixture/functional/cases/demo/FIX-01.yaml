@@ -1,0 +1,6 @@
+appId: com.example.fixture
+name: FIX-01 caso ficticio de humo
+---
+- runFlow: ../../flows/launch.yaml
+- assertVisible: "Demo"
+- takeScreenshot: fix-01

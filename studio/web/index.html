@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Studio</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body data-view="__INITIAL_VIEW__">
+<a class="skip-link" href="#main">Saltar al contenido</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">QA</span>
+    <div>
+      <h1>QA Studio</h1>
+      <p>Gestión y ejecución de pruebas automatizadas</p>
+    </div>
+  </div>
+  <div class="topbar-controls">
+    <div class="project-picker">
+      <div class="picker-group">
+        <label for="project-select">Proyecto</label>
+        <select id="project-select"></select>
+      </div>
+      <span class="picker-divider" aria-hidden="true"></span>
+      <div class="picker-group">
+        <label for="target-select">Entorno</label>
+        <select id="target-select"></select>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="project-note" class="badge neutral" hidden></span>
+      <span id="app-version" class="badge neutral mono" hidden></span>
+      <button type="button" class="button small ghost" id="update-button" data-action="open-update-dialog">
+        <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 16h12"/></svg>
+        <span>Actualizaciones</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Secciones de QA Studio">
+  <a href="#/projects" data-nav="projects">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg>
+    <span>Proyectos</span>
+  </a>
+  <a href="#/cases" data-nav="cases">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 5h10M6 10h10M6 15h10M3 5h.01M3 10h.01M3 15h.01"/></svg>
+    <span>Casos</span>
+  </a>
+  <a href="#/intake" data-nav="intake">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+    <span>Nuevos casos</span>
+    <span class="sr-only">Alta por ID</span>
+  </a>
+  <a href="#/device" data-nav="device">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><rect x="5" y="2.5" width="10" height="15" rx="2"/><path d="M9 14.5h2"/></svg>
+    <span>Dispositivo</span>
+  </a>
+  <a href="#/run" data-nav="run">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><polygon points="6,4 16,10 6,16"/></svg>
+    <span>Ejecución</span>
+  </a>
+  <a href="#/results" data-nav="results">
+    <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 15V9m4 6V5m4 10v-4m4 4V7"/></svg>
+    <span>Resultados</span>
+  </a>
+</nav>
+
+<main id="main" tabindex="-1">
+  <section class="view" id="view-projects" data-view-panel="projects" aria-labelledby="title-projects">
+    <div class="view-head">
+      <div>
+        <h2 id="title-projects">Proyectos</h2>
+        <p>Seleccione una aplicación para gestionar sus casos de prueba, ejecutar validaciones o revisar reportes.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="button primary" data-action="toggle-new-project">
+          <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+          <span>Nuevo proyecto</span>
+        </button>
+        <button type="button" class="button" data-action="toggle-register-project">
+          <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M8 12l4-4m-5.5 1.5l-2 2a2.8 2.8 0 004 4l2-2m1-5l2-2a2.8 2.8 0 00-4-4l-2 2"/></svg>
+          <span>Vincular carpeta existente</span>
+        </button>
+        <button type="button" class="button ghost" data-action="reload-projects">
+          <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M16 10a6 6 0 11-1.8-4.3M16 4v4h-4"/></svg>
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <section id="new-project-panel" class="panel" hidden aria-labelledby="new-project-title">
+      <div class="panel-head">
+        <div>
+          <h3 id="new-project-title">Crear nuevo proyecto de pruebas</h3>
+          <p class="muted">Configura la estructura inicial de pruebas para una aplicación web o móvil Android.</p>
+        </div>
+        <button type="button" class="button small ghost" data-action="toggle-new-project">Cerrar</button>
+      </div>
+      <form id="project-create-form" class="stack">
+        <div class="grid-two">
+          <div class="field">
+            <label for="proj-id">Identificador corto</label>
+            <input id="proj-id" name="id" type="text" required maxlength="64" autocomplete="off" placeholder="Portal-Web">
+          </div>
+          <div class="field">
+            <label for="proj-name">Nombre de la aplicación</label>
+            <input id="proj-name" name="name" type="text" required maxlength="120" autocomplete="off" placeholder="Portal Corporativo">
+          </div>
+        </div>
+        <div class="grid-two">
+          <div class="field">
+            <label for="proj-platform">Plataforma</label>
+            <select id="proj-platform" name="platform">
+              <option value="web" selected>Aplicación Web (Navegador Chromium)</option>
+              <option value="android">Aplicación Móvil (Android ADB)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="proj-modules">Áreas o módulos a evaluar (separados por coma)</label>
+            <input id="proj-modules" name="modules" type="text" required maxlength="240" autocomplete="off" placeholder="acceso,contenido,pedidos">
+          </div>
+        </div>
+        <div id="proj-web-fields" class="grid-two">
+          <div class="field">
+            <label for="proj-base-url">Dirección local o remota de prueba</label>
+            <input id="proj-base-url" name="base_url" type="text" maxlength="240" autocomplete="off" placeholder="localhost:3000">
+          </div>
+          <div class="field">
+            <label for="proj-viewport">Resolución de ventana</label>
+            <input id="proj-viewport" name="viewport" type="text" maxlength="20" autocomplete="off" value="1440x900">
+          </div>
+        </div>
+        <div id="proj-android-fields" class="grid-two" hidden>
+          <div class="field">
+            <label for="proj-package">Identificador de paquete Android</label>
+            <input id="proj-package" name="package" type="text" maxlength="120" autocomplete="off" placeholder="com.empresa.aplicacion">
+          </div>
+          <div class="field">
+            <label for="proj-serial">Número de serie del dispositivo (opcional)</label>
+            <input id="proj-serial" name="serial" type="text" maxlength="80" autocomplete="off" placeholder="Detectar automáticamente">
+          </div>
+        </div>
+        <div class="grid-two">
+          <div class="field">
+            <label for="proj-app-root">Carpeta del código fuente de la aplicación</label>
+            <input id="proj-app-root" name="app_root" type="text" maxlength="512" autocomplete="off" value=".">
+          </div>
+          <div class="field">
+            <label for="proj-external-dir">Ubicación personalizada de la suite (opcional)</label>
+            <input id="proj-external-dir" name="external_dir" type="text" maxlength="512" autocomplete="off" placeholder="Por defecto en el catálogo de QA Studio">
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="button primary">Crear proyecto</button>
+          <button type="button" class="button ghost" data-action="toggle-new-project">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="register-project-panel" class="panel" hidden aria-labelledby="register-project-title">
+      <div class="panel-head">
+        <div>
+          <h3 id="register-project-title">Vincular suite de pruebas existente</h3>
+          <p class="muted">Añada una carpeta que ya contenga un archivo de configuración <code>project.json</code>.</p>
+        </div>
+        <button type="button" class="button small ghost" data-action="toggle-register-project">Cerrar</button>
+      </div>
+      <form id="project-register-form" class="stack">
+        <div class="field">
+          <label for="register-path">Ruta de la carpeta en este equipo</label>
+          <input id="register-path" name="path" type="text" required maxlength="512" autocomplete="off" placeholder="/home/usuario/Documentos/mi-proyecto/qa">
+        </div>
+        <div class="actions">
+          <button type="submit" class="button primary">Vincular carpeta</button>
+          <button type="button" class="button ghost" data-action="toggle-register-project">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="projects-status" class="status" role="status" aria-live="polite"></div>
+    <div id="projects-grid" class="projects-grid"></div>
+
+    <section id="project-output" class="panel output" hidden aria-labelledby="project-output-title">
+      <div class="panel-head">
+        <h3 id="project-output-title">Resultado de comprobación</h3>
+        <button type="button" class="button small ghost" data-action="close-project-output">Cerrar</button>
+      </div>
+      <pre id="project-output-text" class="output-pre" tabindex="0"></pre>
+    </section>
+  </section>
+
+  <section class="view" id="view-cases" data-view-panel="cases" aria-labelledby="title-cases" hidden>
+    <div class="view-head">
+      <div>
+        <h2 id="title-cases">Casos de prueba</h2>
+        <p>Explore, filtre y verifique el estado de cada escenario funcional del proyecto activo.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="button tonal" data-action="validate-current">Comprobar integridad</button>
+        <button type="button" class="button" data-action="compile-check">Sincronizar flujos</button>
+      </div>
+    </div>
+    <form id="cases-filters" class="filters" aria-label="Filtros de casos">
+      <div class="field">
+        <label for="filter-module">Módulo</label>
+        <select id="filter-module" name="module">
+          <option value="">Todos los módulos</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-state">Estado</label>
+        <select id="filter-state" name="state">
+          <option value="">Todos los estados</option>
+          <option value="implemented">Automatizados</option>
+          <option value="manual">Manuales</option>
+          <option value="not_implemented">Pendientes</option>
+          <option value="deprecated">Obsoletos</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-source">Definición</label>
+        <select id="filter-source" name="source">
+          <option value="">Cualquier tipo</option>
+          <option value="yaml">Flujo directo</option>
+          <option value="model">Modelo declarativo</option>
+        </select>
+      </div>
+      <div class="field grow">
+        <label for="filter-text">Buscar</label>
+        <input id="filter-text" name="q" type="search" maxlength="80" placeholder="Código, título, módulo o incidencia">
+      </div>
+      <div class="actions">
+        <button type="submit" class="button primary">Filtrar</button>
+        <button type="button" class="button ghost" data-action="clear-filters">Limpiar</button>
+      </div>
+    </form>
+    <div id="cases-status" class="status" role="status" aria-live="polite"></div>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Listado de casos de prueba del proyecto</caption>
+        <thead>
+          <tr>
+            <th scope="col">Caso de prueba</th>
+            <th scope="col">Módulo</th>
+            <th scope="col"> Automatización</th>
+            <th scope="col">Último resultado</th>
+            <th scope="col">Duración</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="cases-body"></tbody>
+      </table>
+    </div>
+    <section id="cases-output" class="panel output" hidden aria-labelledby="cases-output-title">
+      <div class="panel-head">
+        <h3 id="cases-output-title">Detalle de verificación</h3>
+        <button type="button" class="button small ghost" data-action="close-cases-output">Cerrar</button>
+      </div>
+      <pre id="cases-output-text" class="output-pre" tabindex="0"></pre>
+    </section>
+    <dialog id="case-dialog" class="modal" aria-labelledby="case-dialog-title">
+      <div class="modal-head">
+        <h3 id="case-dialog-title" tabindex="-1">Detalle del caso</h3>
+        <button type="button" class="button small ghost" data-action="close-case-dialog">Cerrar</button>
+      </div>
+      <div id="case-dialog-status" class="status" role="status" aria-live="polite"></div>
+      <div id="case-dialog-body"></div>
+      <details id="case-dialog-technical" class="modal-technical" hidden>
+        <summary id="case-dialog-technical-title">Información técnica del caso</summary>
+        <pre id="case-dialog-output" class="output-pre" tabindex="0"></pre>
+      </details>
+    </dialog>
+  </section>
+
+  <section class="view" id="view-intake" data-view-panel="intake" aria-labelledby="title-intake" hidden>
+    <div class="view-head">
+      <div>
+        <h2 id="title-intake">Registrar nuevos casos <span class="sr-only">Alta por ID</span></h2>
+        <p>Añada escenarios individuales al plan de pruebas o importe múltiples casos mediante lista o archivo CSV.</p>
+      </div>
+    </div>
+    <div class="grid">
+      <section class="panel" aria-labelledby="new-title">
+        <div class="panel-head">
+          <h3 id="new-title">Registro individual</h3>
+        </div>
+        <form id="new-form" class="stack">
+          <div class="grid-two">
+            <div class="field">
+              <label for="new-id">Código del caso</label>
+              <input id="new-id" name="id" type="text" required maxlength="40" autocomplete="off" placeholder="TC-01">
+            </div>
+            <div class="field">
+              <label for="new-module">Módulo</label>
+              <select id="new-module" name="module" required></select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="new-title-input">Título descriptivo</label>
+            <input id="new-title-input" name="title" type="text" required maxlength="200" autocomplete="off" placeholder="Verificar inicio de sesión con credenciales válidas">
+          </div>
+          <div class="grid-two">
+            <div class="field">
+              <label for="new-priority">Prioridad</label>
+              <select id="new-priority" name="priority">
+                <option value="media" selected>Media</option>
+                <option value="alta">Alta</option>
+                <option value="critico">Crítica</option>
+                <option value="baja">Baja</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="new-parent">Incidencia asociada (opcional)</label>
+              <input id="new-parent" name="jira_parent" type="text" maxlength="40" autocomplete="off" placeholder="EPIC-1">
+            </div>
+          </div>
+          <div class="check">
+            <input id="new-dry" name="dry_run" type="checkbox">
+            <label for="new-dry">Previsualizar sin guardar cambios</label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="button primary">Registrar caso</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="import-title">
+        <div class="panel-head">
+          <h3 id="import-title">Importación en lote</h3>
+        </div>
+        <form id="import-form" class="stack">
+          <div class="field">
+            <label for="import-ids">Lista de códigos (uno por línea o separados por coma)</label>
+            <textarea id="import-ids" name="ids" rows="5" placeholder="TC-01&#10;TC-02"></textarea>
+          </div>
+          <div class="field">
+            <label for="import-csv">O seleccione un archivo CSV (columnas: id, title, module, parent, status, priority)</label>
+            <input id="import-csv" name="csv" type="file" accept=".csv,text/csv">
+          </div>
+          <div class="grid-two">
+            <div class="field">
+              <label for="import-module">Módulo predeterminado</label>
+              <select id="import-module" name="module"></select>
+            </div>
+            <div class="field">
+              <label for="import-priority">Prioridad</label>
+              <select id="import-priority" name="priority">
+                <option value="media" selected>Media</option>
+                <option value="alta">Alta</option>
+                <option value="critico">Crítica</option>
+                <option value="baja">Baja</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="import-parent">Incidencia asociada (opcional)</label>
+            <input id="import-parent" name="jira_parent" type="text" maxlength="40" autocomplete="off">
+          </div>
+          <div class="check">
+            <input id="import-dry" name="dry_run" type="checkbox">
+            <label for="import-dry">Previsualizar sin guardar cambios</label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="button primary">Importar lote</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <section class="panel" aria-labelledby="intake-result-title">
+      <div class="panel-head">
+        <h3 id="intake-result-title">Resultado de la operación</h3>
+        <button type="button" class="button small tonal" data-action="validate-current-intake">Comprobar plan</button>
+      </div>
+      <div id="intake-status" class="status" role="status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Resultado del registro por cada código</caption>
+          <thead>
+            <tr><th scope="col">Código</th><th scope="col">Estado</th><th scope="col">Ubicación / Detalle</th></tr>
+          </thead>
+          <tbody id="intake-body"></tbody>
+        </table>
+      </div>
+      <pre id="intake-output" class="output-pre" tabindex="0" hidden></pre>
+    </section>
+  </section>
+
+  <section class="view" id="view-device" data-view-panel="device" aria-labelledby="title-device" hidden>
+    <div class="view-head">
+      <div>
+        <h2 id="title-device">Dispositivo y entorno de pruebas</h2>
+        <p>Compruebe la conexión con el teléfono Android o la configuración del navegador web seleccionado.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="button primary" data-action="device-refresh">Actualizar estado</button>
+        <button type="button" class="button" data-action="device-save">Guardar perfil</button>
+        <button type="button" class="button ghost" data-action="device-copy">Copiar diagnóstico</button>
+      </div>
+    </div>
+    <div id="device-info-status" class="status" role="status" aria-live="polite"></div>
+    <div id="device-info-banner" class="banner" role="status" aria-live="polite"></div>
+
+    <section id="adb-wifi-panel" class="adb-wifi-layout" aria-labelledby="adb-wifi-title" hidden>
+      <div class="grid">
+        <section class="panel stack" aria-labelledby="adb-wifi-title">
+          <div class="panel-head">
+            <h3 id="adb-wifi-title">Equipos ADB detectados (USB y Wi-Fi)</h3>
+            <button type="button" class="button small tonal" data-action="adb-scan">Explorar red</button>
+          </div>
+          <p class="hint">Seleccione qué teléfono utilizará QA Studio o conmute un equipo USB a modo inalámbrico.</p>
+          <div id="adb-devices-list" class="adb-devices-list"></div>
+          <div id="adb-mdns-box" class="adb-mdns-box" hidden>
+            <h4 class="subhead">Equipos anunciados en la red local (mDNS)</h4>
+            <div id="adb-mdns-list" class="adb-devices-list"></div>
+          </div>
+        </section>
+
+        <section class="panel stack" aria-labelledby="adb-connect-title">
+          <div class="panel-head">
+            <h3 id="adb-connect-title">Conectar por Depuración Wi-Fi</h3>
+          </div>
+          <div id="adb-wifi-status" class="status" role="status" aria-live="polite"></div>
+          <form id="adb-connect-form" class="stack">
+            <div class="field">
+              <label for="adb-connect-endpoint">Dirección IP y puerto de conexión</label>
+              <input id="adb-connect-endpoint" name="endpoint" type="text" required maxlength="128" autocomplete="off" placeholder="192.0.2.45:41892 o 192.0.2.45">
+            </div>
+            <p class="hint">En Android 11+: Ajustes → Opciones de desarrollador → Depuración inalámbrica → copie «Dirección IP y puerto». En modo TCP/IP clásico indique solo la IP (puerto 5555).</p>
+            <div class="actions">
+              <button type="submit" class="button primary">Conectar por Wi-Fi</button>
+            </div>
+          </form>
+
+          <details id="adb-pair-details" class="adb-pair-box">
+            <summary>Vincular nuevo teléfono con código de 6 dígitos (Android 11+)</summary>
+            <form id="adb-pair-form" class="stack adb-pair-form">
+              <div class="grid-two">
+                <div class="field">
+                  <label for="adb-pair-endpoint">IP y puerto de vinculación</label>
+                  <input id="adb-pair-endpoint" name="endpoint" type="text" required maxlength="128" autocomplete="off" placeholder="192.0.2.45:37123">
+                </div>
+                <div class="field">
+                  <label for="adb-pair-code">Código de 6 dígitos</label>
+                  <input id="adb-pair-code" name="code" type="text" required maxlength="7" inputmode="numeric" autocomplete="off" placeholder="482910">
+                </div>
+              </div>
+              <div class="field">
+                <label for="adb-pair-connect-endpoint">IP y puerto de conexión principal (opcional, o copie el del campo superior)</label>
+                <input id="adb-pair-connect-endpoint" name="connect_endpoint" type="text" maxlength="128" autocomplete="off" placeholder="192.0.2.112:42099">
+              </div>
+              <p class="hint">Abra «Vincular dispositivo con código de vinculación» en el teléfono e introduzca los datos que muestra ese diálogo emergente.</p>
+              <div class="actions">
+                <button type="submit" class="button tonal">Vincular y conectar</button>
+              </div>
+            </form>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <div id="device-info-cards" class="cards-grid"></div>
+    <section id="device-warnings-panel" class="panel" hidden aria-labelledby="device-warnings-title">
+      <h3 id="device-warnings-title">Avisos detectados</h3>
+      <ul id="device-warnings" class="warnings"></ul>
+    </section>
+    <details class="panel">
+      <summary id="device-json-title">Ver diagnóstico técnico completo (JSON)</summary>
+      <pre id="device-json" class="output-pre" tabindex="0"></pre>
+    </details>
+  </section>
+
+  <section class="view" id="view-run" data-view-panel="run" aria-labelledby="title-run" hidden>
+    <div class="view-head">
+      <div>
+        <h2 id="title-run">Ejecución de pruebas</h2>
+        <p>Configure el alcance deseado e inicie las pruebas funcionales sobre el entorno activo.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="button tonal" id="run-wifi-shortcut" data-action="go-device-wifi">Conectar por Wi-Fi</button>
+        <button type="button" class="button" data-action="refresh-device">Verificar conexión</button>
+      </div>
+    </div>
+    <div id="device-banner" class="banner" role="status" aria-live="polite"></div>
+    <div id="run-device-summary" class="summary-cards"></div>
+    <section class="panel" aria-labelledby="run-form-title">
+      <div class="panel-head">
+        <h3 id="run-form-title">Configurar ejecución</h3>
+      </div>
+      <form id="run-form" class="stack">
+        <div class="grid-three">
+          <div class="field">
+            <label for="run-tier">Alcance de pruebas</label>
+            <select id="run-tier" name="tier">
+              <option value="smoke">Verificación rápida (humo)</option>
+              <option value="module">Por módulos seleccionados</option>
+              <option value="full" selected>Suite completa</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="run-screenshots">Capturas de pantalla</label>
+            <select id="run-screenshots" name="screenshots">
+              <option value="on-fail" selected>Solo en caso de fallo</option>
+              <option value="always">En cada paso</option>
+              <option value="never">Desactivadas</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="run-mode">Estrategia</label>
+            <select id="run-mode" name="mode">
+              <option value="batch" selected>Agrupada por módulo (recomendada)</option>
+              <option value="single">Aislada caso por caso</option>
+            </select>
+          </div>
+        </div>
+        <fieldset>
+          <legend>Filtrar módulos</legend>
+          <div id="run-modules" class="checks"></div>
+        </fieldset>
+        <div class="field">
+          <label for="run-cases">Ejecutar únicamente códigos específicos (opcional)</label>
+          <input id="run-cases" name="cases" type="text" autocomplete="off" placeholder="TC-01, TC-02">
+        </div>
+        <div class="checks">
+          <div class="check">
+            <input id="run-dry" name="dry_run" type="checkbox">
+            <label for="run-dry">Modo simulación (muestra qué pruebas se ejecutarían sin abrir la aplicación)</label>
+          </div>
+          <div class="check">
+            <input id="run-quarantine" name="include_quarantine" type="checkbox">
+            <label for="run-quarantine">Incluir pruebas marcadas en cuarentena</label>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="button primary" id="run-submit" disabled>
+            <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><polygon points="6,4 16,10 6,16"/></svg>
+            <span>Iniciar pruebas</span>
+          </button>
+          <button type="submit" class="button tonal" data-action="submit-dry-run">Simular selección</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="job-title">
+      <div class="panel-head">
+        <h3 id="job-title">Progreso en tiempo real</h3>
+        <button type="button" class="button small ghost" data-action="refresh-job">Actualizar</button>
+      </div>
+      <div id="job-status" class="status" role="status" aria-live="polite"></div>
+      <div id="job-summary" class="summary-cards"></div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Estado por caso de la ejecución en curso</caption>
+          <thead>
+            <tr><th scope="col">Caso</th><th scope="col">Módulo</th><th scope="col">Estado</th><th scope="col">Duración</th><th scope="col">Observaciones</th></tr>
+          </thead>
+          <tbody id="job-cases"></tbody>
+        </table>
+      </div>
+      <h4>Consola de ejecución</h4>
+      <pre id="run-log" class="log" tabindex="0" aria-label="Registro en vivo de la ejecución"></pre>
+      <p id="job-results-link" class="muted"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="jobs-title">
+      <div class="panel-head">
+        <h3 id="jobs-title">Ejecuciones de esta sesión</h3>
+        <button type="button" class="button small ghost" data-action="reload-jobs">Actualizar</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Ejecuciones lanzadas en la sesión actual</caption>
+          <thead>
+            <tr><th scope="col">Identificador</th><th scope="col">Estado</th><th scope="col">Inicio</th><th scope="col">Carpeta</th><th scope="col">Acciones</th></tr>
+          </thead>
+          <tbody id="jobs-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section class="view" id="view-results" data-view-panel="results" aria-labelledby="title-results" hidden>
+    <div class="view-head">
+      <div>
+        <h2 id="title-results">Resultados e historial</h2>
+        <p>Consulte las métricas, evidencias y reportes generados en cada ejecución del proyecto.</p>
+      </div>
+      <button type="button" class="button" data-action="reload-runs">Actualizar historial</button>
+    </div>
+    <div id="results-status" class="status" role="status" aria-live="polite"></div>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr-only">Historial de ejecuciones registradas</caption>
+        <thead>
+          <tr>
+            <th scope="col">Ejecución</th>
+            <th scope="col">Fecha</th>
+            <th scope="col">Alcance y entorno</th>
+            <th scope="col">Aprobación</th>
+            <th scope="col">Desglose</th>
+            <th scope="col">Tiempos (media / p95)</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="runs-body"></tbody>
+      </table>
+    </div>
+    <section id="run-detail" class="panel" hidden aria-labelledby="run-detail-title">
+      <div class="panel-head">
+        <h3 id="run-detail-title">Detalle de la ejecución</h3>
+        <button type="button" class="button small ghost" data-action="close-run">Cerrar</button>
+      </div>
+      <div id="run-detail-body"></div>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Resultado detallado por caso</caption>
+          <thead>
+            <tr><th scope="col">Caso</th><th scope="col">Módulo</th><th scope="col">Resultado</th><th scope="col">Duración</th><th scope="col">Intentos</th><th scope="col">Evidencia y diagnóstico</th></tr>
+          </thead>
+          <tbody id="run-detail-cases"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>QA Studio · Entorno local de aseguramiento de calidad</span>
+</footer>
+
+<dialog id="update-dialog" class="modal" aria-labelledby="update-dialog-title">
+  <div class="modal-head">
+    <h3 id="update-dialog-title" tabindex="-1">Actualizaciones de QA Studio</h3>
+    <button type="button" class="button small ghost" data-action="close-update-dialog">Cerrar</button>
+  </div>
+  <div id="update-dialog-status" class="status" role="status" aria-live="polite"></div>
+  <div id="update-dialog-body" class="stack"></div>
+  <div class="actions modal-actions">
+    <button type="button" class="button" data-action="check-update">Comprobar ahora</button>
+    <button type="button" class="button primary" id="update-apply-btn" data-action="apply-update" hidden>Instalar actualización</button>
+    <button type="button" class="button tonal" id="update-download-btn" data-action="download-update" hidden>Solo descargar paquete</button>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

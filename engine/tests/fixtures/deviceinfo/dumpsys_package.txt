@@ -1,0 +1,14 @@
+Packages:
+  Package [com.example.demo] (a1b2c3d):
+    userId=10123
+    pkg=Package{8f7e6d com.example.demo}
+    codePath=/data/app/~~abc==/com.example.demo-def==/base.apk
+    resourcePath=/data/app/~~abc==/com.example.demo-def==/base.apk
+    versionCode=26 minSdk=24 targetSdk=34
+    versionName=0.5.11
+    splits=[base, config.arm64_v8a, config.es]
+    flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA LARGE_HEAP ]
+    privateFlags=[ PRIVATE_FLAG_IS_RESOURCE_OVERLAY ]
+    firstInstallTime=2026-10-02 09:14:51
+    lastUpdateTime=2026-11-16 18:02:07
+    signatures=PackageSignatures{1a2b3c [d4e5f6]}

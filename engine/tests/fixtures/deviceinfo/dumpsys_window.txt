@@ -1,0 +1,4 @@
+WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
+  Display: mDisplayId=0
+    mCurrentFocus=Window{9c1f2e3 u0 com.example.demo/com.example.demo.MainActivity}
+    mCurrentRotation=ROTATION_1

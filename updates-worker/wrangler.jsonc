@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qa-studio-updates",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-05",
+  "r2_buckets": [
+    {
+      "binding": "QA_STUDIO_UPDATES",
+      "bucket_name": "qa-studio-updates"
+    }
+  ]
+}

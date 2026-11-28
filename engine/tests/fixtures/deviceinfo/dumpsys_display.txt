@@ -1,0 +1,5 @@
+DISPLAY MANAGER (dumpsys display)
+  Display Devices: size=1
+    DisplayDeviceInfo{"Built-in Screen": 1080 x 2400, modeId 1, defaultModeId 1}
+      mRefreshRate=60.0
+      supportedModes=[{id=1, width=1080, height=2400, fps=60.0}]
