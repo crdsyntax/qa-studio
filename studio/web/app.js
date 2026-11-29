@@ -2294,6 +2294,117 @@
     if (submit && !submit.disabled) submit.focus({ preventScroll: true });
   }
 
+  function renderScreenshotPreview(item) {
+    const img = el("screenshot-preview");
+    const empty = el("screenshot-empty");
+    const dl = el("screenshot-download");
+    const meta = el("screenshot-meta");
+    if (!item) {
+      if (img) {
+        img.hidden = true;
+        img.removeAttribute("src");
+      }
+      if (empty) empty.hidden = false;
+      if (dl) dl.hidden = true;
+      if (meta) meta.textContent = "";
+      return;
+    }
+    if (img) {
+      img.src = item.url;
+      img.hidden = false;
+    }
+    if (empty) empty.hidden = true;
+    if (dl) {
+      dl.href = item.url;
+      dl.download = item.filename || "captura.png";
+      dl.hidden = false;
+    }
+    if (meta) {
+      const kb = item.bytes ? `${(item.bytes / 1024).toFixed(1)} KB` : "";
+      const parts = [item.filename, kb, item.captured_at ? fmtDate(item.captured_at) : ""].filter(Boolean);
+      meta.textContent = parts.join(" · ");
+    }
+  }
+
+  function renderScreenshotGallery(items, activeFilename) {
+    const wrap = el("screenshot-gallery-wrap");
+    const gallery = el("screenshot-gallery");
+    if (!wrap || !gallery) return;
+    if (!items || !items.length) {
+      wrap.hidden = true;
+      gallery.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    gallery.innerHTML = items
+      .map(
+        (item) => `<button type="button" class="screenshot-thumb${
+          item.filename === activeFilename ? " active" : ""
+        }" data-action="select-screenshot" data-filename="${esc(item.filename)}" data-url="${esc(
+          item.url
+        )}" data-bytes="${esc(item.bytes || 0)}" data-at="${esc(item.captured_at || "")}" title="${esc(
+          item.filename
+        )}">
+          <img src="${esc(item.url)}" alt="${esc(item.filename)}" loading="lazy">
+          <span class="mono">${esc(item.filename.replace(/\.png$/, ""))}</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  async function captureDeviceScreenshot() {
+    if (!state.project) return toast("Seleccione un proyecto.", "error");
+    const labelInput = el("screenshot-label");
+    const body = { target: state.target || "" };
+    if (state.selectedSerial) body.serial = state.selectedSerial;
+    if (labelInput && labelInput.value.trim()) body.label = labelInput.value.trim();
+
+    setStatus("screenshot-dialog-status", "working", "Capturando pantalla del dispositivo…");
+    try {
+      const payload = await post(
+        `/api/projects/${encodeURIComponent(projectId())}/device/screenshot`,
+        body
+      );
+      const shot = payload.screenshot;
+      renderScreenshotPreview(shot);
+      renderScreenshotGallery(payload.screenshots || [], shot ? shot.filename : "");
+      setStatus("screenshot-dialog-status", "ok", `Captura guardada: ${shot.filename}`);
+      toast(`Captura ${shot.filename} guardada.`);
+    } catch (error) {
+      setStatus("screenshot-dialog-status", "error", error.message);
+      toast(error.message, "error");
+      try {
+        const listData = await api(
+          `/api/projects/${encodeURIComponent(projectId())}/device/screenshots${targetQuery()}`
+        );
+        renderScreenshotGallery(listData.screenshots || [], "");
+      } catch (_ignored) {
+        // Sin galería previa disponible
+      }
+    }
+  }
+
+  async function openScreenshotDialog() {
+    if (!state.project) return toast("Seleccione un proyecto.", "error");
+    const dialog = el("screenshot-dialog");
+    if (!dialog) return;
+    const labelInput = el("screenshot-label");
+    if (labelInput && !labelInput.value.trim() && state.runSelectedCases.length === 1) {
+      labelInput.value = state.runSelectedCases[0];
+    }
+    document.body.classList.add("modal-open");
+    if (!dialog.open && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    }
+    await captureDeviceScreenshot();
+  }
+
+  function closeScreenshotDialog() {
+    const dialog = el("screenshot-dialog");
+    if (dialog && dialog.open) dialog.close();
+    document.body.classList.remove("modal-open");
+  }
+
   async function saveDeviceSnapshot() {
     if (!state.project) return toast("Seleccione un proyecto.", "error");
     try {
@@ -3042,6 +3153,21 @@
       "device-refresh": () => loadDeviceInfo(true),
       "device-save": () => saveDeviceSnapshot(),
       "device-copy": () => copyDeviceJson(),
+      "capture-screenshot": () => openScreenshotDialog(),
+      "take-screenshot-now": () => withButtonFeedback(trigger, "Capturando…", () => captureDeviceScreenshot()),
+      "close-screenshot-dialog": () => closeScreenshotDialog(),
+      "select-screenshot": () => {
+        const item = {
+          filename: trigger.dataset.filename || "",
+          url: trigger.dataset.url || "",
+          bytes: Number(trigger.dataset.bytes || 0),
+          captured_at: trigger.dataset.at || ""
+        };
+        renderScreenshotPreview(item);
+        document.querySelectorAll(".screenshot-thumb").forEach((node) => {
+          node.classList.toggle("active", node.dataset.filename === item.filename);
+        });
+      },
       "adb-scan": () => loadDeviceInfo(true),
       "adb-select-serial": async () => {
         const serial = trigger.dataset.serial || "";
@@ -3112,6 +3238,17 @@
     trapDialogFocus(event);
   });
   caseDialog.addEventListener("close", restoreCaseContext);
+
+  const screenshotDialog = el("screenshot-dialog");
+  if (screenshotDialog) {
+    screenshotDialog.addEventListener("click", (event) => {
+      if (event.target === screenshotDialog) closeScreenshotDialog();
+    });
+    screenshotDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeScreenshotDialog();
+    });
+  }
 
   const updateDialog = el("update-dialog");
   if (updateDialog) {

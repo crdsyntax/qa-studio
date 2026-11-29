@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from engine import adb_wifi
 from engine import device as engine_device
@@ -450,15 +455,147 @@ def select_active_serial(
     }
 
 
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+SCREENSHOT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png$")
+SCREENSHOT_LABEL_SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def screenshots_dir(record: catalog.ProjectRecord, target_id: str = "") -> Path:
+    project = _engine_project(record, target_id)
+    return project.output_root / "screenshots"
+
+
+def _screenshot_entry(record: catalog.ProjectRecord, path: Path, serial: str = "") -> dict[str, Any]:
+    stat = path.stat()
+    captured = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "filename": path.name,
+        "serial": serial,
+        "captured_at": captured,
+        "bytes": stat.st_size,
+        "url": f"/api/projects/{quote(record.key, safe='')}/device/screenshots/{quote(path.name, safe='')}",
+        "path": str(path),
+    }
+
+
+def capture_screenshot(
+    config: StudioConfig,
+    record: catalog.ProjectRecord,
+    body: Any,
+) -> dict[str, Any]:
+    payload = commands._body(body)
+    commands._reject_unknown(payload, {"serial", "target", "label"})
+    target_id = commands._text(payload, "target", "", max_length=40).lower()
+    requested_serial = commands._text(payload, "serial", "", max_length=128)
+    label_raw = commands._text(payload, "label", "", max_length=64)
+
+    project, binary, _declared = _android_project_and_adb(record, target_id)
+    overview = adb_overview(config, record, target_id)
+    connected = [d for d in overview.get("devices", []) if d.get("connected")]
+
+    serial = ""
+    if requested_serial:
+        serial = adb_wifi.validate_serial(requested_serial, field="serial")
+        if not any(d.get("serial") == serial for d in connected):
+            raise DeviceInfoError(f"el dispositivo {serial} no se encuentra conectado por ADB")
+    else:
+        default_serial = overview.get("default_serial") or ""
+        if default_serial and any(d.get("serial") == default_serial for d in connected):
+            serial = default_serial
+        elif connected:
+            serial = str(connected[0].get("serial") or "")
+        else:
+            raise DeviceInfoError("no hay un dispositivo Android conectado para capturar pantalla")
+
+    try:
+        proc = subprocess.run(
+            [str(binary), "-s", serial, "exec-out", "screencap", "-p"],
+            capture_output=True,
+            timeout=20.0,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DeviceInfoError("tiempo de espera agotado al capturar pantalla por ADB") from exc
+    except OSError as exc:
+        raise DeviceInfoError(f"no se pudo ejecutar ADB para capturar pantalla: {exc}") from exc
+
+    data = proc.stdout or b""
+    if proc.returncode != 0 or not data.startswith(PNG_MAGIC):
+        stderr = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise DeviceInfoError(
+            "no se pudo capturar la pantalla del dispositivo"
+            + (f": {stderr}" if stderr else " (respuesta PNG no valida)")
+        )
+
+    stamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d-%H%M%S")
+    slug = SCREENSHOT_LABEL_SLUG_RE.sub("-", label_raw).strip("-._")[:48]
+    filename = f"{stamp}-{slug}.png" if slug else f"{stamp}.png"
+    target_dir = project.output_root / "screenshots"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destination = target_dir / filename
+    counter = 1
+    while destination.exists():
+        stem = filename[:-4]
+        destination = target_dir / f"{stem}-{counter}.png"
+        counter += 1
+    tmp = destination.with_suffix(".png.tmp")
+    tmp.write_bytes(data)
+    tmp.replace(destination)
+
+    return {
+        "screenshot": _screenshot_entry(record, destination, serial=serial),
+        "screenshots": list_screenshots(record, target_id=target_id),
+    }
+
+
+def list_screenshots(
+    record: catalog.ProjectRecord,
+    target_id: str = "",
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    directory = screenshots_dir(record, target_id)
+    if not directory.is_dir():
+        return []
+    files = [
+        path
+        for path in directory.iterdir()
+        if path.is_file() and SCREENSHOT_NAME_RE.match(path.name)
+    ]
+    files.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+    return [_screenshot_entry(record, path) for path in files[:limit]]
+
+
+def read_screenshot(
+    record: catalog.ProjectRecord,
+    filename: str,
+    target_id: str = "",
+) -> tuple[bytes, str]:
+    if not SCREENSHOT_NAME_RE.match(filename):
+        raise DeviceInfoError("nombre de captura no valido")
+    directory = screenshots_dir(record, target_id).resolve()
+    target = (directory / filename).resolve()
+    try:
+        target.relative_to(directory)
+    except ValueError as exc:
+        raise DeviceInfoError("ruta de captura fuera del directorio permitido") from exc
+    if not target.is_file():
+        raise FileNotFoundError(filename)
+    return target.read_bytes(), "image/png"
+
+
 __all__ = [
     "DeviceInfoError",
     "adb_overview",
+    "capture_screenshot",
     "connect_wifi",
     "disconnect_wifi",
     "enable_tcpip",
     "info",
+    "list_screenshots",
     "pair_wifi",
+    "read_screenshot",
     "save",
+    "screenshots_dir",
     "select_active_serial",
     "set_default_serial",
 ]

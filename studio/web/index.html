@@ -478,6 +478,7 @@
         <p>Compruebe la conexión con el teléfono Android o la configuración del navegador web seleccionado.</p>
       </div>
       <div class="actions">
+        <button type="button" class="button tonal" data-action="capture-screenshot">Capturar pantalla</button>
         <button type="button" class="button primary" data-action="device-refresh">Actualizar estado</button>
         <button type="button" class="button" data-action="device-save">Guardar perfil</button>
         <button type="button" class="button ghost" data-action="device-copy">Copiar diagnóstico</button>
@@ -562,6 +563,7 @@
         <p>Configure el alcance deseado e inicie las pruebas funcionales sobre el entorno activo.</p>
       </div>
       <div class="actions">
+        <button type="button" class="button tonal" data-action="capture-screenshot">Capturar pantalla</button>
         <button type="button" class="button tonal" id="run-wifi-shortcut" data-action="go-device-wifi">Conectar por Wi-Fi</button>
         <button type="button" class="button" data-action="refresh-device">Verificar conexión</button>
       </div>
@@ -847,6 +849,30 @@
   <span>QA Studio · Entorno local de aseguramiento de calidad</span>
 </footer>
 
+<dialog id="screenshot-dialog" class="modal modal-wide" aria-labelledby="screenshot-dialog-title">
+  <div class="modal-head">
+    <h3 id="screenshot-dialog-title" tabindex="-1">Captura de pantalla del dispositivo</h3>
+    <button type="button" class="button small ghost" data-action="close-screenshot-dialog">Cerrar</button>
+  </div>
+  <div id="screenshot-dialog-status" class="status" role="status" aria-live="polite"></div>
+  <div class="screenshot-toolbar">
+    <div class="field grow">
+      <label for="screenshot-label" class="sr-only">Etiqueta de la captura (opcional)</label>
+      <input id="screenshot-label" type="text" maxlength="64" autocomplete="off" placeholder="Etiqueta opcional (ej. TC-50-precio)">
+    </div>
+    <button type="button" class="button primary" data-action="take-screenshot-now">Capturar ahora</button>
+    <a id="screenshot-download" class="button tonal" href="#" download hidden>Descargar PNG</a>
+  </div>
+  <div class="screenshot-stage">
+    <img id="screenshot-preview" class="screenshot-preview" alt="Captura de pantalla del dispositivo" hidden>
+    <p id="screenshot-empty" class="muted">Pulse «Capturar ahora» para tomar una captura en vivo del dispositivo conectado.</p>
+  </div>
+  <div id="screenshot-meta" class="screenshot-meta mono muted"></div>
+  <div id="screenshot-gallery-wrap" class="screenshot-gallery-wrap" hidden>
+    <h4 class="subhead">Capturas recientes del proyecto</h4>
+    <div id="screenshot-gallery" class="screenshot-gallery"></div>
+  </div>
+</dialog>
 <dialog id="update-dialog" class="modal" aria-labelledby="update-dialog-title">
   <div class="modal-head">
     <h3 id="update-dialog-title" tabindex="-1">Actualizaciones de QA Studio</h3>

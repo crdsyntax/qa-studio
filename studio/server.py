@@ -349,6 +349,26 @@ class StudioHandler(BaseHTTPRequestHandler):
             if parts[3:] == ["device", "info"]:
                 self._device_info(record, query)
                 return
+            if parts[3:] == ["device", "screenshots"]:
+                params = self._query(query, {"target"})
+                try:
+                    items = devices.list_screenshots(record, target_id=params.get("target", ""))
+                except devices.DeviceInfoError as error:
+                    raise ApiError(422, "project", str(error), "project") from error
+                self._json({"project": record.key, "screenshots": items})
+                return
+            if len(parts) == 6 and parts[3] == "device" and parts[4] == "screenshots":
+                params = self._query(query, {"target"})
+                try:
+                    raw, content_type = devices.read_screenshot(
+                        record, parts[5], target_id=params.get("target", "")
+                    )
+                except FileNotFoundError as error:
+                    raise ApiError(404, "not_found", "captura no encontrada") from error
+                except devices.DeviceInfoError as error:
+                    raise ApiError(400, "screenshot", str(error)) from error
+                self._send(200, raw, content_type, cache="no-store")
+                return
             if parts[3:] == ["runs"]:
                 self._runs(record, query)
                 return
@@ -489,6 +509,26 @@ class StudioHandler(BaseHTTPRequestHandler):
                     active_map[key] = str(payload["endpoint"])
                 elif action == "disconnect" and active_map.get(key) == payload.get("endpoint"):
                     active_map.pop(key, None)
+                self._json(payload)
+                return
+            if rest == ["device", "screenshot"]:
+                body = self._body()
+                if isinstance(body, dict) and not body.get("serial"):
+                    target_id = str(body.get("target") or "").strip().lower()
+                    key = (record.key, target_id or target_entry(record)["id"])
+                    active = self.server.active_serials.get(key)  # type: ignore[attr-defined]
+                    if active:
+                        body = {**body, "serial": active}
+                try:
+                    payload = devices.capture_screenshot(self.config, record, body)
+                except devices.DeviceInfoError as error:
+                    message = str(error)
+                    status_code = (
+                        409
+                        if ("no hay un dispositivo" in message or "no se encuentra conectado" in message)
+                        else 422
+                    )
+                    raise ApiError(status_code, "device", message) from error
                 self._json(payload)
                 return
             if rest == ["runs"]:

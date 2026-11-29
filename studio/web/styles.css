@@ -1696,6 +1696,92 @@ pre.log {
   color: var(--warn);
 }
 
+/* Modal de captura de pantalla del dispositivo */
+.screenshot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.screenshot-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+  max-height: 56vh;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #0f172a;
+  overflow: auto;
+}
+
+.screenshot-preview {
+  max-width: 100%;
+  max-height: 52vh;
+  width: auto;
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.screenshot-meta {
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.screenshot-gallery-wrap {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.screenshot-gallery {
+  display: flex;
+  gap: 0.55rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+}
+
+.screenshot-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 5.5rem;
+}
+
+.screenshot-thumb:hover,
+.screenshot-thumb.active {
+  border-color: var(--accent);
+  background: var(--accent-soft, #eff6ff);
+}
+
+.screenshot-thumb img {
+  width: 100%;
+  height: 6.5rem;
+  object-fit: cover;
+  border-radius: 2px;
+  background: #0f172a;
+}
+
+.screenshot-thumb span {
+  font-size: 0.68rem;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
