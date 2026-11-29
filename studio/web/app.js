@@ -23,6 +23,9 @@
     casesPageSize: 25,
     casesTotal: 0,
     casesTotalPages: 1,
+    runScope: "cases",
+    runCasesCatalog: [],
+    runSelectedCases: [],
     cloud: null,
     cloudResults: {}
   };
@@ -389,15 +392,10 @@
     fillModuleSelect(el("new-module"), modules, false);
     fillModuleSelect(el("import-module"), modules, false);
     if (el("declarative-module")) fillModuleSelect(el("declarative-module"), modules, false);
-    const checks = el("run-modules");
-    checks.innerHTML = modules.length
-      ? modules
-          .map(
-            (module, index) =>
-              `<label class="check"><input type="checkbox" name="modules" value="${esc(module)}" id="run-module-${index}"> ${esc(module)}</label>`
-          )
-          .join("")
-      : '<span class="muted">El proyecto no declara módulos.</span>';
+    if (el("run-case-module-filter")) fillModuleSelect(el("run-case-module-filter"), modules, true);
+    state.runCasesCatalog = [];
+    state.runSelectedCases = [];
+    renderRunModulePills();
     const noteEl = el("project-note");
     if (noteEl) {
       if (state.project) {
@@ -644,7 +642,7 @@
     } else if (view === "device") {
       await loadDeviceInfo(false);
     } else if (view === "run") {
-      await Promise.all([loadDevice(), loadJobs()]);
+      await Promise.all([loadDevice(), loadJobs(), loadRunCatalog()]);
     } else if (view === "results") {
       await loadRuns();
     }
@@ -724,6 +722,7 @@
               <td>${item.last_status ? badge(item.last_status) : '<span class="muted">Sin ejecutar</span>'}</td>
               <td class="mono">${fmtDuration(item.last_duration_s)}</td>
               <td><div class="actions">
+                ${item.state === "implemented" ? `<button type="button" class="button small primary" data-action="run-single-case" data-id="${esc(item.id)}">Ejecutar</button>` : ""}
                 <button type="button" class="button small tonal" data-action="view-case" data-id="${esc(item.id)}">Detalle</button>
                 <button type="button" class="button small ghost" data-action="validate-case" data-id="${esc(item.id)}">Validar</button>
                 <button type="button" class="button small" data-action="compile-case" data-id="${esc(item.id)}"${compileDisabled ? ' disabled aria-disabled="true"' : ""}${hint ? ` title="${esc(hint)}"` : ""}>Compilar</button>
@@ -807,6 +806,7 @@
       ${hint ? `<p class="case-hint muted">${esc(hint)}</p>` : ""}
       ${item.content ? `<div class="case-content-block"><strong>Definición en SQLite</strong><pre class="output-pre mono">${esc(item.content)}</pre></div>` : ""}
       <div class="actions modal-actions">
+        ${item.state === "implemented" ? `<button type="button" class="button small primary" data-action="run-single-case" data-id="${esc(item.id)}">Ejecutar en dispositivo</button>` : ""}
         <button type="button" class="button small" data-action="validate-case-dialog" data-id="${esc(item.id)}">Validar</button>
         <button type="button" class="button small" data-action="compile-case-dialog" data-id="${esc(item.id)}"${compileDisabled ? ' disabled aria-disabled="true"' : ""}${hint ? ` title="${esc(hint)}"` : ""}>Compilar</button>
         ${convert ? `<button type="button" class="button small" data-action="convert-case" data-id="${esc(item.id)}" data-module="${esc(item.module)}" data-title="${esc(item.title)}" data-parent="${esc(item.jira_parent || "")}">Convertir en automatizado</button>` : ""}
@@ -2000,39 +2000,33 @@
     const node = el("device-banner");
     const data = state.deviceInfo;
     const summary = el("run-device-summary");
-    const submit = el("run-submit");
     if (!data) {
+      node.hidden = false;
       node.className = "banner";
       node.textContent = "Consultando el destino…";
       summary.innerHTML = "";
-      if (submit) submit.disabled = true;
+      syncRunActionState();
       return;
     }
     if (data.platform === "web") {
+      node.hidden = Boolean(data.available);
       node.className = data.available ? "banner ok" : "banner warn";
       node.textContent = data.available
         ? `Destino web listo: ${data.url} · ${data.browser}${data.headless ? " (headless)" : ""}.`
         : "Maestro no está disponible: la corrida web está bloqueada; use dry-run.";
-      const webCards = [
-        ["destino", data.target || "—", ""],
-        ["url", data.url || "—", ""],
-        ["navegador", data.browser || "chromium", ""],
-        ["headless", data.headless ? "sí" : "no", ""],
-        ["viewport", data.viewport || "por defecto", ""],
-        ["origen", data.source, data.available ? "ok" : "warn"]
-      ];
-      summary.innerHTML = webCards
-        .map(
-          ([label, value, kind]) =>
-            `<div class="card ${kind || ""}"><span class="label">${esc(label)}</span><span class="value">${esc(
-              value
-            )}</span></div>`
-        )
-        .join("");
-      if (submit) {
-        submit.disabled = !data.available;
-        submit.title = data.available ? "" : "Maestro no está disponible; use Solo simular (dry-run).";
-      }
+      summary.innerHTML = `<div class="device-strip ${data.available ? "" : "warn"}">
+        <div class="device-strip-main">
+          <span class="device-dot" aria-hidden="true"></span>
+          <span class="device-strip-model">${esc(data.browser || "chromium")}</span>
+          <span class="badge ${data.available ? "ok" : "warn"}">${data.available ? "Listo" : "Sin Maestro"}</span>
+          <span class="device-strip-serial mono" title="${esc(data.url || "")}">${esc(data.url || "—")}</span>
+        </div>
+        <div class="device-strip-meta">
+          <span class="device-meta-chip">${data.headless ? "Headless" : "Con ventana"}</span>
+          <span class="device-meta-chip">${esc(data.viewport || "Viewport por defecto")}</span>
+        </div>
+      </div>`;
+      syncRunActionState();
       return;
     }
     const info = data.info || {};
@@ -2041,46 +2035,263 @@
     const display = info.display || {};
     const battery = info.battery || {};
     if (data.available) {
+      node.hidden = true;
       node.className = "banner ok";
       node.textContent = `Dispositivo listo: ${connection.model || connection.serial} (${connection.serial}) · vía ${fmtTransport(connection.transport)}.`;
     } else if (data.source === "cache") {
+      node.hidden = false;
       node.className = "banner warn";
       node.textContent = `Dispositivo desconectado. Snapshot de ${fmtDate(
         data.collected_at
       )} (${fmtAge(data.age_s)}). La ejecución real está bloqueada; conecte por USB/Wi-Fi o use dry-run.`;
     } else {
+      node.hidden = false;
       node.className = "banner warn";
       node.textContent =
         "Dispositivo no detectado y sin snapshot. La ejecución real está bloqueada; conecte por USB/Wi-Fi o use dry-run.";
     }
-    const cards = [
-      ["serial", connection.serial || "—", ""],
-      ["transporte", fmtTransport(connection.transport), ""],
-      ["modelo", connection.model || identity.model || "—", ""],
-      ["Android", identity.android_release || "—", ""],
-      ["pantalla", display.width && display.height ? `${display.width}×${display.height}` : "—", ""],
-      ["dpi", display.density || "—", ""],
-      [
-        "batería",
-        battery.level === null || battery.level === undefined ? "—" : `${battery.level}%`,
-        battery.charging ? "ok" : ""
-      ],
-      ["origen", data.source, data.available ? "ok" : "warn"]
-    ];
-    summary.innerHTML = cards
+    const modelName = connection.model || identity.model || "Sin dispositivo";
+    const serial = connection.serial || "—";
+    const transport = fmtTransport(connection.transport);
+    const chips = [];
+    if (identity.android_release) chips.push(`Android ${identity.android_release}`);
+    if (display.width && display.height) {
+      chips.push(`${display.width}×${display.height}${display.density ? ` · ${display.density} dpi` : ""}`);
+    }
+    if (battery.level !== null && battery.level !== undefined) {
+      chips.push(`Batería ${battery.level}%${battery.charging ? " ⚡" : ""}`);
+    }
+    summary.innerHTML = `<div class="device-strip ${data.available ? "" : "warn"}">
+      <div class="device-strip-main">
+        <span class="device-dot" aria-hidden="true"></span>
+        <span class="device-strip-model">${esc(modelName)}</span>
+        <span class="badge ${data.available ? "ok" : "warn"}">${esc(data.available ? transport : "Desconectado")}</span>
+        <span class="device-strip-serial mono" title="${esc(serial)}">${esc(serial)}</span>
+      </div>
+      <div class="device-strip-meta">
+        ${chips.map((c) => `<span class="device-meta-chip">${esc(c)}</span>`).join("")}
+      </div>
+    </div>`;
+    syncRunActionState();
+  }
+
+  function renderRunModulePills() {
+    const container = el("run-modules");
+    if (!container) return;
+    const modules = state.project ? state.project.modules || [] : [];
+    const counts = {};
+    state.runCasesCatalog.forEach((item) => {
+      counts[item.module] = (counts[item.module] || 0) + 1;
+    });
+    const checked = new Set(
+      Array.from(container.querySelectorAll('input[name="modules"]:checked')).map((input) => input.value)
+    );
+    container.innerHTML = modules.length
+      ? modules
+          .map(
+            (module, index) =>
+              `<label class="module-pill"><input type="checkbox" name="modules" value="${esc(module)}" id="run-module-${index}"${
+                checked.has(module) ? " checked" : ""
+              }> <span>${esc(module)}</span><span class="module-pill-count">${counts[module] || 0}</span></label>`
+          )
+          .join("")
+      : '<span class="muted">El proyecto no declara módulos.</span>';
+  }
+
+  async function loadRunCatalog() {
+    if (!state.project) return;
+    try {
+      const data = await api(
+        `/api/projects/${encodeURIComponent(projectId())}/cases?state=implemented&limit=1000`
+      );
+      state.runCasesCatalog = data.cases || [];
+      const validIds = new Set(state.runCasesCatalog.map((c) => c.id));
+      state.runSelectedCases = state.runSelectedCases.filter((id) => validIds.has(id));
+      const badgeEl = el("run-ready-count");
+      if (badgeEl) {
+        badgeEl.textContent = `${state.runCasesCatalog.length} automatizados ejecutables`;
+      }
+      renderRunModulePills();
+      renderRunCasePicker();
+      syncRunScopeUI();
+    } catch (error) {
+      const listEl = el("run-case-list");
+      if (listEl) listEl.innerHTML = `<div class="case-picker-empty">${esc(error.message)}</div>`;
+    }
+  }
+
+  function renderRunCasePicker() {
+    const listEl = el("run-case-list");
+    const chipsEl = el("run-selected-chips");
+    const hiddenCases = el("run-cases");
+    if (!listEl) return;
+    if (hiddenCases) hiddenCases.value = state.runSelectedCases.join(", ");
+
+    if (chipsEl) {
+      if (state.runSelectedCases.length) {
+        chipsEl.hidden = false;
+        chipsEl.innerHTML = state.runSelectedCases
+          .map(
+            (cid) =>
+              `<span class="case-chip mono">${esc(cid)} <button type="button" data-action="run-remove-case" data-id="${esc(
+                cid
+              )}" aria-label="Quitar ${esc(cid)}">×</button></span>`
+          )
+          .join("");
+      } else {
+        chipsEl.hidden = true;
+        chipsEl.innerHTML = "";
+      }
+    }
+
+    const query = (el("run-case-search") ? el("run-case-search").value : "").trim().toLowerCase();
+    const modFilter = el("run-case-module-filter") ? el("run-case-module-filter").value : "";
+    const selectedSet = new Set(state.runSelectedCases);
+    const filtered = state.runCasesCatalog.filter((item) => {
+      if (modFilter && item.module !== modFilter) return false;
+      if (!query) return true;
+      return (
+        item.id.toLowerCase().includes(query) ||
+        (item.title || "").toLowerCase().includes(query) ||
+        (item.module || "").toLowerCase().includes(query)
+      );
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="case-picker-empty">${
+        state.runCasesCatalog.length
+          ? "Ningún caso automatizado coincide con la búsqueda."
+          : "No hay casos automatizados compilados en este proyecto."
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
       .map(
-        ([label, value, kind]) =>
-          `<div class="card ${kind || ""}"><span class="label">${esc(label)}</span><span class="value">${esc(
-            value
-          )}</span></div>`
+        (item) => `<label class="case-picker-row">
+          <input type="checkbox" name="run_case_pick" value="${esc(item.id)}"${selectedSet.has(item.id) ? " checked" : ""}>
+          <span class="case-picker-id mono">${esc(item.id)}</span>
+          <span class="case-picker-title" title="${esc(item.title || item.id)}">${esc(item.title || item.id)}</span>
+          <span class="badge neutral">${esc(item.module)}</span>
+        </label>`
       )
       .join("");
-    if (submit) {
-      submit.disabled = !data.available;
-      submit.title = data.available
-        ? ""
-        : "Conecte el dispositivo por USB o Depuración Wi-Fi, o use Solo simular (dry-run).";
+  }
+
+  function syncRunScopeUI() {
+    const checkedRadio = document.querySelector('input[name="run_scope"]:checked');
+    const scope = checkedRadio ? checkedRadio.value : state.runScope || "cases";
+    state.runScope = scope;
+    const tierInput = el("run-tier");
+    if (tierInput) {
+      tierInput.value = scope === "cases" ? "full" : scope;
     }
+    const panelCases = el("run-panel-cases");
+    const panelModule = el("run-panel-module");
+    const panelPreset = el("run-panel-preset");
+    if (panelCases) panelCases.hidden = scope !== "cases";
+    if (panelModule) panelModule.hidden = scope !== "module";
+    if (panelPreset) panelPreset.hidden = scope !== "smoke" && scope !== "full";
+
+    const presetDesc = el("run-preset-desc");
+    if (presetDesc) {
+      if (scope === "smoke") {
+        presetDesc.textContent =
+          "Ejecutará el subconjunto crítico (humo) declarado en tiers.json para una verificación rápida del flujo principal.";
+      } else if (scope === "full") {
+        presetDesc.textContent = `Ejecutará los ${state.runCasesCatalog.length} casos automatizados compilados del proyecto (excluyendo cuarentena salvo que se habilite en opciones avanzadas).`;
+      }
+    }
+    syncRunActionState();
+  }
+
+  function updateRunAdvancedSummary() {
+    const summaryEl = el("run-advanced-summary");
+    if (!summaryEl) return;
+    const shotSelect = el("run-screenshots");
+    const modeSelect = el("run-mode");
+    const shotText = shotSelect ? shotSelect.options[shotSelect.selectedIndex].text.toLowerCase() : "solo en caso de fallo";
+    const modeText = modeSelect && modeSelect.value === "single" ? "aislada caso por caso" : "agrupada por módulo";
+    const extras = [];
+    if (el("run-quarantine") && el("run-quarantine").checked) extras.push("con cuarentena");
+    if (el("run-dry") && el("run-dry").checked) extras.push("modo simulación");
+    summaryEl.textContent = `Opciones avanzadas · Capturas: ${shotText} · Estrategia: ${modeText}${
+      extras.length ? ` · ${extras.join(" · ")}` : ""
+    }`;
+    syncRunActionState();
+  }
+
+  function syncRunActionState() {
+    const submit = el("run-submit");
+    const summaryEl = el("run-selection-summary");
+    const data = state.deviceInfo;
+    const available = Boolean(data && data.available);
+    const isDry = Boolean(el("run-dry") && el("run-dry").checked);
+    const scope = state.runScope || "cases";
+
+    let validSelection = true;
+    let text = "";
+    if (scope === "cases") {
+      const count = state.runSelectedCases.length;
+      if (!count) {
+        validSelection = false;
+        text = "Seleccione al menos un caso de la lista para iniciar.";
+      } else {
+        const preview = state.runSelectedCases.slice(0, 4).join(", ");
+        text = `Se ${count === 1 ? "ejecutará 1 caso" : `ejecutarán ${count} casos`}: ${preview}${
+          count > 4 ? ` (+${count - 4} más)` : ""
+        }.`;
+      }
+    } else if (scope === "module") {
+      const mods = Array.from(document.querySelectorAll('#run-modules input[name="modules"]:checked')).map(
+        (input) => input.value
+      );
+      if (!mods.length) {
+        validSelection = false;
+        text = "Seleccione al menos un módulo para iniciar.";
+      } else {
+        const totalInMods = state.runCasesCatalog.filter((c) => mods.includes(c.module)).length;
+        text = `Se ejecutarán ${totalInMods} caso(s) automatizado(s) en: ${mods.join(", ")}.`;
+      }
+    } else if (scope === "smoke") {
+      text = "Se ejecutará el subconjunto de verificación rápida (humo).";
+    } else {
+      text = `Se ejecutará la suite completa (${state.runCasesCatalog.length} casos automatizados).`;
+    }
+
+    if (summaryEl) {
+      summaryEl.textContent = text;
+      summaryEl.className = validSelection ? "run-selection-summary" : "run-selection-summary warn";
+    }
+
+    if (submit) {
+      const canRun = (available || isDry) && validSelection;
+      submit.disabled = !canRun;
+      if (!available && !isDry) {
+        submit.title = "Conecte el dispositivo por USB o Depuración Wi-Fi, o use Simular selección (dry-run).";
+      } else if (!validSelection) {
+        submit.title = text;
+      } else {
+        submit.title = "";
+      }
+    }
+  }
+
+  async function openRunForCase(caseId) {
+    closeCaseDialog(true);
+    state.runScope = "cases";
+    state.runSelectedCases = [caseId];
+    const radio = document.querySelector('input[name="run_scope"][value="cases"]');
+    if (radio) radio.checked = true;
+    activate("run");
+    await Promise.all([loadDevice(), loadJobs(), loadRunCatalog()]);
+    if (!state.runSelectedCases.includes(caseId)) {
+      state.runSelectedCases = [caseId];
+      renderRunCasePicker();
+      syncRunScopeUI();
+    }
+    const submit = el("run-submit");
+    if (submit && !submit.disabled) submit.focus({ preventScroll: true });
   }
 
   async function saveDeviceSnapshot() {
@@ -2115,14 +2326,20 @@
   }
 
   function runPayload(forceDryRun) {
-    const modules = Array.from(document.querySelectorAll('#run-modules input[name="modules"]:checked')).map(
-      (input) => input.value
-    );
+    const scope = state.runScope || "cases";
+    const modules =
+      scope === "module"
+        ? Array.from(document.querySelectorAll('#run-modules input[name="modules"]:checked')).map(
+            (input) => input.value
+          )
+        : [];
+    const cases = scope === "cases" ? [...state.runSelectedCases] : [];
+    const tier = scope === "cases" ? "full" : scope;
     return {
       target: state.target,
-      tier: el("run-tier").value,
+      tier,
       modules,
-      cases: parseIds(el("run-cases").value),
+      cases,
       screenshots: el("run-screenshots").value,
       mode: el("run-mode").value,
       include_quarantine: el("run-quarantine").checked,
@@ -2748,7 +2965,7 @@
       "open-project-run": async () => {
         await selectProject(id, false);
         activate("run");
-        await Promise.all([loadDevice(), loadJobs()]);
+        await Promise.all([loadDevice(), loadJobs(), loadRunCatalog()]);
       },
       "open-project-results": async () => {
         await selectProject(id, false);
@@ -2793,6 +3010,19 @@
         }
       },
       "view-case": () => viewCase(id, trigger),
+      "run-single-case": () => openRunForCase(id),
+      "run-remove-case": () => {
+        state.runSelectedCases = state.runSelectedCases.filter((cid) => cid !== id);
+        renderRunCasePicker();
+        syncRunActionState();
+      },
+      "run-clear-cases": () => {
+        state.runSelectedCases = [];
+        if (el("run-case-search")) el("run-case-search").value = "";
+        if (el("run-case-module-filter")) el("run-case-module-filter").value = "";
+        renderRunCasePicker();
+        syncRunActionState();
+      },
       "validate-case": () => withButtonFeedback(trigger, "Validando…", () => validateCase(id)),
       "compile-case": () => withButtonFeedback(trigger, "Compilando…", () => compileCases({ case_ids: [id] }, `Compilación de ${id}`)),
       "validate-case-dialog": () => withButtonFeedback(trigger, "Validando…", () => validateCase(id, { modal: true })),
@@ -2944,6 +3174,36 @@
   el("new-form").addEventListener("submit", submitNew);
   el("import-form").addEventListener("submit", submitImport);
   el("run-form").addEventListener("submit", submitRun);
+  document.querySelectorAll('input[name="run_scope"]').forEach((radio) => {
+    radio.addEventListener("change", syncRunScopeUI);
+  });
+  if (el("run-case-search")) {
+    el("run-case-search").addEventListener("input", renderRunCasePicker);
+  }
+  if (el("run-case-module-filter")) {
+    el("run-case-module-filter").addEventListener("change", renderRunCasePicker);
+  }
+  if (el("run-case-list")) {
+    el("run-case-list").addEventListener("change", (event) => {
+      const box = event.target;
+      if (!box || box.name !== "run_case_pick") return;
+      const cid = box.value;
+      if (box.checked) {
+        if (!state.runSelectedCases.includes(cid)) state.runSelectedCases.push(cid);
+      } else {
+        state.runSelectedCases = state.runSelectedCases.filter((item) => item !== cid);
+      }
+      renderRunCasePicker();
+      syncRunActionState();
+    });
+  }
+  if (el("run-modules")) {
+    el("run-modules").addEventListener("change", syncRunActionState);
+  }
+  ["run-screenshots", "run-mode", "run-quarantine", "run-dry"].forEach((fieldId) => {
+    const node = el(fieldId);
+    if (node) node.addEventListener("change", updateRunAdvancedSummary);
+  });
   if (el("adb-connect-form")) {
     el("adb-connect-form").addEventListener("submit", submitAdbConnect);
   }

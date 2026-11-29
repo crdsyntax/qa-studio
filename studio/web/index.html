@@ -566,62 +566,113 @@
         <button type="button" class="button" data-action="refresh-device">Verificar conexión</button>
       </div>
     </div>
-    <div id="device-banner" class="banner" role="status" aria-live="polite"></div>
-    <div id="run-device-summary" class="summary-cards"></div>
+    <div id="device-banner" class="banner" role="status" aria-live="polite" hidden></div>
+    <div id="run-device-summary" class="device-strip-wrap"></div>
     <section class="panel" aria-labelledby="run-form-title">
       <div class="panel-head">
         <h3 id="run-form-title">Configurar ejecución</h3>
+        <span id="run-ready-count" class="badge neutral"></span>
       </div>
       <form id="run-form" class="stack">
-        <div class="grid-three">
-          <div class="field">
-            <label for="run-tier">Alcance de pruebas</label>
-            <select id="run-tier" name="tier">
-              <option value="smoke">Verificación rápida (humo)</option>
-              <option value="module">Por módulos seleccionados</option>
-              <option value="full" selected>Suite completa</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="run-screenshots">Capturas de pantalla</label>
-            <select id="run-screenshots" name="screenshots">
-              <option value="on-fail" selected>Solo en caso de fallo</option>
-              <option value="always">En cada paso</option>
-              <option value="never">Desactivadas</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="run-mode">Estrategia</label>
-            <select id="run-mode" name="mode">
-              <option value="batch" selected>Agrupada por módulo (recomendada)</option>
-              <option value="single">Aislada caso por caso</option>
-            </select>
-          </div>
-        </div>
-        <fieldset>
-          <legend>Filtrar módulos</legend>
-          <div id="run-modules" class="checks"></div>
-        </fieldset>
-        <div class="field">
-          <label for="run-cases">Ejecutar únicamente códigos específicos (opcional)</label>
-          <input id="run-cases" name="cases" type="text" autocomplete="off" placeholder="TC-01, TC-02">
-        </div>
-        <div class="checks">
-          <div class="check">
-            <input id="run-dry" name="dry_run" type="checkbox">
-            <label for="run-dry">Modo simulación (muestra qué pruebas se ejecutarían sin abrir la aplicación)</label>
-          </div>
-          <div class="check">
-            <input id="run-quarantine" name="include_quarantine" type="checkbox">
-            <label for="run-quarantine">Incluir pruebas marcadas en cuarentena</label>
+        <input type="hidden" id="run-tier" name="tier" value="full">
+        <div class="run-scope-section">
+          <div class="run-step-label">1. Seleccione qué desea ejecutar</div>
+          <div class="scope-grid" role="radiogroup" aria-label="Tipo de ejecución">
+            <label class="scope-card">
+              <input type="radio" name="run_scope" value="cases" checked>
+              <span class="scope-card-title">Casos específicos</span>
+              <span class="scope-card-desc">Seleccione uno o varios casos automatizados de la lista.</span>
+            </label>
+            <label class="scope-card">
+              <input type="radio" name="run_scope" value="module">
+              <span class="scope-card-title">Por módulos</span>
+              <span class="scope-card-desc">Ejecute todos los casos automatizados de uno o más módulos.</span>
+            </label>
+            <label class="scope-card">
+              <input type="radio" name="run_scope" value="smoke">
+              <span class="scope-card-title">Verificación rápida</span>
+              <span class="scope-card-desc">Ejecute el subconjunto crítico (humo) del proyecto.</span>
+            </label>
+            <label class="scope-card">
+              <input type="radio" name="run_scope" value="full">
+              <span class="scope-card-title">Suite completa</span>
+              <span class="scope-card-desc">Ejecute todos los casos automatizados disponibles.</span>
+            </label>
           </div>
         </div>
-        <div class="actions">
-          <button type="submit" class="button primary" id="run-submit" disabled>
-            <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><polygon points="6,4 16,10 6,16"/></svg>
-            <span>Iniciar pruebas</span>
-          </button>
-          <button type="submit" class="button tonal" data-action="submit-dry-run">Simular selección</button>
+
+        <div id="run-panel-cases" class="run-scope-panel">
+          <div class="case-picker-toolbar">
+            <div class="field grow">
+              <label for="run-case-search" class="sr-only">Buscar caso automatizado</label>
+              <input id="run-case-search" type="search" autocomplete="off" placeholder="Buscar caso automatizado por código, título o módulo…">
+            </div>
+            <div class="field">
+              <label for="run-case-module-filter" class="sr-only">Filtrar por módulo</label>
+              <select id="run-case-module-filter">
+                <option value="">Todos los módulos</option>
+              </select>
+            </div>
+            <button type="button" class="button small ghost" data-action="run-clear-cases">Limpiar</button>
+          </div>
+          <div id="run-selected-chips" class="selected-chips" hidden></div>
+          <div id="run-case-list" class="case-picker-list" role="group" aria-label="Lista de casos ejecutables"></div>
+          <input id="run-cases" name="cases" type="hidden" value="">
+        </div>
+
+        <div id="run-panel-module" class="run-scope-panel" hidden>
+          <fieldset class="module-pills-fieldset">
+            <legend>Módulos con casos automatizados</legend>
+            <div id="run-modules" class="module-pills"></div>
+          </fieldset>
+        </div>
+
+        <div id="run-panel-preset" class="run-scope-panel" hidden>
+          <p id="run-preset-desc" class="muted"></p>
+        </div>
+
+        <details class="collapsible-panel run-advanced">
+          <summary id="run-advanced-summary">Opciones avanzadas · Capturas: solo en caso de fallo · Estrategia: agrupada</summary>
+          <div class="run-advanced-body stack">
+            <div class="grid-two">
+              <div class="field">
+                <label for="run-screenshots">Capturas de pantalla</label>
+                <select id="run-screenshots" name="screenshots">
+                  <option value="on-fail" selected>Solo en caso de fallo</option>
+                  <option value="always">En cada paso</option>
+                  <option value="never">Desactivadas</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="run-mode">Estrategia de ejecución</label>
+                <select id="run-mode" name="mode">
+                  <option value="batch" selected>Agrupada por módulo (recomendada)</option>
+                  <option value="single">Aislada caso por caso</option>
+                </select>
+              </div>
+            </div>
+            <div class="checks">
+              <div class="check">
+                <input id="run-quarantine" name="include_quarantine" type="checkbox">
+                <label for="run-quarantine">Incluir pruebas marcadas en cuarentena</label>
+              </div>
+              <div class="check">
+                <input id="run-dry" name="dry_run" type="checkbox">
+                <label for="run-dry">Modo simulación (dry-run: verifica selección sin abrir la aplicación)</label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="run-action-bar">
+          <div id="run-selection-summary" class="run-selection-summary"></div>
+          <div class="actions">
+            <button type="submit" class="button tonal" data-action="submit-dry-run">Simular selección</button>
+            <button type="submit" class="button primary" id="run-submit" disabled>
+              <svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><polygon points="6,4 16,10 6,16"/></svg>
+              <span>Iniciar pruebas</span>
+            </button>
+          </div>
         </div>
       </form>
     </section>
