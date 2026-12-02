@@ -40,7 +40,7 @@ function contentTypeFor(name: string): string {
 }
 
 function cacheControlFor(name: string): string {
-  if (name === 'latest.json' || name.endsWith('.json')) {
+  if (name === 'latest.json' || name.endsWith('.json') || name.endsWith('.sig')) {
     return 'no-cache, no-store, must-revalidate'
   }
   return 'public, max-age=3600, immutable'

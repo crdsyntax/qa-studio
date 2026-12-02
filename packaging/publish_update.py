@@ -8,7 +8,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -25,6 +28,7 @@ from studio.updater import DEFAULT_UPDATE_URL, parse_semver, resolve_update_url 
 INIT_FILE = REPO_ROOT / "studio" / "__init__.py"
 WORKER_PKG_FILE = REPO_ROOT / "updates-worker" / "package.json"
 VERSION_LINE_RE = re.compile(r'^(__version__\s*=\s*")([^"]+)(")', re.MULTILINE)
+DEFAULT_SIGNING_KEY = Path.home() / ".config" / "qa-studio" / "update_signing.key"
 
 
 def read_current_version() -> str:
@@ -117,6 +121,44 @@ def upload_artifact(base_url: str, token: str, remote_name: str, data: bytes) ->
     return body
 
 
+def resolve_signing_key(explicit: str = "") -> Path:
+    candidate = explicit.strip() or os.environ.get("QA_UPDATE_SIGNING_KEY", "").strip()
+    return Path(candidate).expanduser().resolve() if candidate else DEFAULT_SIGNING_KEY
+
+
+def sign_manifest(manifest_bytes: bytes, key_path: Path) -> bytes:
+    openssl = shutil.which("openssl")
+    if not openssl:
+        raise RuntimeError("openssl no esta disponible para firmar latest.json")
+    if not key_path.is_file():
+        raise RuntimeError(f"clave de firma no encontrada: {key_path}")
+    with tempfile.TemporaryDirectory(prefix="qa-studio-sign-") as tmp:
+        tmp_dir = Path(tmp)
+        manifest_path = tmp_dir / "latest.json"
+        signature_path = tmp_dir / "latest.json.sig"
+        manifest_path.write_bytes(manifest_bytes)
+        completed = subprocess.run(
+            [
+                openssl,
+                "pkeyutl",
+                "-sign",
+                "-inkey",
+                str(key_path),
+                "-rawin",
+                "-in",
+                str(manifest_path),
+                "-out",
+                str(signature_path),
+            ],
+            capture_output=True,
+            timeout=15,
+        )
+        if completed.returncode != 0:
+            detail = completed.stderr.decode(errors="replace").strip()
+            raise RuntimeError(f"openssl no pudo firmar latest.json: {detail}")
+        return signature_path.read_bytes()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="publish_update",
@@ -141,6 +183,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="ADMIN_TOKEN (por defecto variable ADMIN_TOKEN o ~/.config/qa-studio/admin_token)",
     )
     parser.add_argument("--out-dir", default=str(REPO_ROOT / "dist"), help="Directorio de artefactos")
+    parser.add_argument(
+        "--signing-key",
+        default="",
+        help=f"Clave privada Ed25519 para latest.json (por defecto {DEFAULT_SIGNING_KEY})",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -169,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
         manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
         manifest_path.write_bytes(manifest_bytes)
 
+        signing_key = resolve_signing_key(args.signing_key)
+        signature_bytes = sign_manifest(manifest_bytes, signing_key)
+        (out_dir / "latest.json.sig").write_bytes(signature_bytes)
+
         deb_info = manifest["platforms"]["linux-deb"]
         print(
             f"prepared version={version} deb={deb_path.name} "
@@ -194,6 +245,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"SHA-256 remoto ({uploaded_deb.get('sha256')}) no coincide con local ({deb_info['sha256']})"
             )
         print(f"uploaded {deb_path.name} -> {base_url}/{deb_path.name}")
+
+        uploaded_signature = upload_artifact(base_url, token, "latest.json.sig", signature_bytes)
+        print(
+            f"uploaded latest.json.sig ({uploaded_signature.get('size')} bytes) -> {base_url}/latest.json.sig"
+        )
 
         uploaded_manifest = upload_artifact(base_url, token, "latest.json", manifest_bytes)
         print(f"uploaded latest.json ({uploaded_manifest.get('size')} bytes) -> {base_url}/latest.json")

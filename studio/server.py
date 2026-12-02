@@ -35,6 +35,18 @@ CASE_STATES = ("implemented", "manual", "not_implemented", "deprecated")
 CASE_SOURCES = ("yaml", "model")
 QUERY_TEXT_RE = re.compile(r"^[^\x00-\x1f]{0,80}$")
 SAFE_PART_RE = re.compile(r"^[^\x00/\\]{1,200}$")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def is_loopback_host(host_header: str) -> bool:
+    host = (host_header or "").strip().lower()
+    if not host:
+        return False
+    if host.startswith("["):
+        end = host.find("]")
+        return end > 1 and host[1:end] in LOOPBACK_HOSTS
+    host = host.rsplit(":", 1)[0] if ":" in host else host
+    return host in LOOPBACK_HOSTS
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; "
@@ -280,6 +292,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         return parts
 
     def _api(self, method: str, parts: list[str], query: str) -> None:
+        if not is_loopback_host(self.headers.get("Host", "")):
+            raise ApiError(403, "host", "Host no permitido")
+        if method == "POST":
+            content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+            if content_type != "application/json":
+                raise ApiError(415, "body", "el cuerpo debe ser application/json")
         if method == "GET":
             self._api_get(parts, query)
         elif method == "POST":

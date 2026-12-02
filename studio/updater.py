@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,6 +19,11 @@ from typing import Any
 from studio import __version__
 
 DEFAULT_UPDATE_URL = "https://qa-studio-updates.crdsyntax.workers.dev"
+UPDATE_SIGNING_PUBKEY = """-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA47UUtshIlYUKqyo+C7do9dkcAkTkKSZLXcTIG+jjtvE=
+-----END PUBLIC KEY-----
+"""
+MAX_SIGNATURE_BYTES = 4096
 SEMVER_RE = re.compile(r"^v?(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 SAFE_DEB_RE = re.compile(r"^qa-studio_[0-9]+\.[0-9]+\.[0-9]+_(?:all|amd64|arm64)\.deb$")
@@ -95,6 +101,53 @@ def _fetch_bytes(url: str, max_bytes: int, timeout_s: float) -> bytes:
     return data
 
 
+def _verify_manifest_signature(
+    manifest_bytes: bytes,
+    base_url: str,
+    timeout_s: float,
+) -> None:
+    signature = _fetch_bytes(
+        f"{base_url}/latest.json.sig",
+        MAX_SIGNATURE_BYTES,
+        timeout_s=timeout_s,
+    )
+    openssl = shutil.which("openssl")
+    if not openssl:
+        raise UpdateError(
+            "No se puede verificar la firma de la actualizacion: openssl no esta disponible"
+        )
+    with tempfile.TemporaryDirectory(prefix="qa-studio-update-") as tmp:
+        tmp_dir = Path(tmp)
+        pubkey_path = tmp_dir / "update.pub"
+        manifest_path = tmp_dir / "latest.json"
+        signature_path = tmp_dir / "latest.json.sig"
+        pubkey_path.write_text(UPDATE_SIGNING_PUBKEY, encoding="utf-8")
+        manifest_path.write_bytes(manifest_bytes)
+        signature_path.write_bytes(signature)
+        try:
+            completed = subprocess.run(
+                [
+                    openssl,
+                    "pkeyutl",
+                    "-verify",
+                    "-pubin",
+                    "-inkey",
+                    str(pubkey_path),
+                    "-rawin",
+                    "-in",
+                    str(manifest_path),
+                    "-sigfile",
+                    str(signature_path),
+                ],
+                capture_output=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise UpdateError(f"No se pudo verificar la firma del manifiesto: {exc}") from exc
+    if completed.returncode != 0:
+        raise UpdateError("Firma del manifiesto invalida: actualizacion rechazada")
+
+
 def _validate_manifest(raw: dict[str, Any], base_url: str) -> dict[str, Any]:
     version = str(raw.get("version") or "").strip().lstrip("v")
     parse_semver(version)
@@ -143,6 +196,7 @@ def check_update(
 ) -> dict[str, Any]:
     base = resolve_update_url(update_url)
     manifest_bytes = _fetch_bytes(f"{base}/latest.json", MAX_MANIFEST_BYTES, timeout_s=timeout_s)
+    _verify_manifest_signature(manifest_bytes, base, timeout_s)
     try:
         parsed = json.loads(manifest_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

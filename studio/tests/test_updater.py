@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -68,6 +69,55 @@ class LocalReleaseServer:
         self.httpd.server_close()
 
 
+_SIGNER_PATHS: dict[str, Path] = {}
+
+
+def _signer_paths() -> tuple[Path, Path]:
+    if not _SIGNER_PATHS:
+        directory = Path(tempfile.mkdtemp(prefix="qa-studio-testsign-"))
+        key = directory / "key.pem"
+        pub = directory / "pub.pem"
+        subprocess.run(
+            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(key)],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(pub)],
+            check=True,
+            capture_output=True,
+        )
+        _SIGNER_PATHS["key"] = key
+        _SIGNER_PATHS["pub"] = pub
+        updater.UPDATE_SIGNING_PUBKEY = pub.read_text(encoding="utf-8")
+    return _SIGNER_PATHS["key"], _SIGNER_PATHS["pub"]
+
+
+def sign_release(data: bytes) -> bytes:
+    key, _ = _signer_paths()
+    with tempfile.TemporaryDirectory(prefix="qa-studio-testsign-") as tmp:
+        manifest = Path(tmp) / "manifest"
+        signature = Path(tmp) / "signature"
+        manifest.write_bytes(data)
+        subprocess.run(
+            [
+                "openssl",
+                "pkeyutl",
+                "-sign",
+                "-inkey",
+                str(key),
+                "-rawin",
+                "-in",
+                str(manifest),
+                "-out",
+                str(signature),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        return signature.read_bytes()
+
+
 class UpdaterUnitTest(unittest.TestCase):
     def test_semver_comparison_and_url_policy(self) -> None:
         self.assertTrue(updater.is_newer("0.2.0", "0.1.9"))
@@ -108,7 +158,9 @@ class UpdaterUnitTest(unittest.TestCase):
             artifacts: dict[str, bytes] = {deb_path.name: deb_bytes}
             with LocalReleaseServer(artifacts) as srv:
                 manifest["platforms"]["linux-deb"]["url"] = f"{srv.base_url}/{deb_path.name}"
-                artifacts["latest.json"] = json.dumps(manifest).encode("utf-8")
+                manifest_bytes = json.dumps(manifest).encode("utf-8")
+                artifacts["latest.json"] = manifest_bytes
+                artifacts["latest.json.sig"] = sign_release(manifest_bytes)
 
                 cache_dir = root / "cache"
                 downloaded, status = updater.download_verified_package(
@@ -121,7 +173,9 @@ class UpdaterUnitTest(unittest.TestCase):
                 # Corromper hash esperado y verificar rechazo criptografico
                 bad_manifest = json.loads(json.dumps(manifest))
                 bad_manifest["platforms"]["linux-deb"]["sha256"] = "0" * 64
-                artifacts["latest.json"] = json.dumps(bad_manifest).encode("utf-8")
+                bad_bytes = json.dumps(bad_manifest).encode("utf-8")
+                artifacts["latest.json"] = bad_bytes
+                artifacts["latest.json.sig"] = sign_release(bad_bytes)
                 bad_cache = root / "bad_cache"
                 with self.assertRaises(updater.UpdateError) as ctx:
                     updater.download_verified_package(
@@ -129,6 +183,36 @@ class UpdaterUnitTest(unittest.TestCase):
                     )
                 self.assertIn("SHA-256", str(ctx.exception))
                 self.assertEqual(list(bad_cache.glob("*.deb")), [])
+
+    def test_rejects_manifest_with_invalid_signature(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            deb_path = build_deb.build_deb(root / "dist", version="9.9.8")
+            deb_bytes = deb_path.read_bytes()
+            manifest = {
+                "version": "9.9.8",
+                "notes": "Firma invalida",
+                "pub_date": "2026-11-27T20:00:00Z",
+                "platforms": {
+                    "linux-deb": {
+                        "filename": deb_path.name,
+                        "url": "",
+                        "sha256": hashlib.sha256(deb_bytes).hexdigest(),
+                        "size": len(deb_bytes),
+                    }
+                },
+            }
+            artifacts: dict[str, bytes] = {deb_path.name: deb_bytes}
+            with LocalReleaseServer(artifacts) as srv:
+                manifest["platforms"]["linux-deb"]["url"] = f"{srv.base_url}/{deb_path.name}"
+                manifest_bytes = json.dumps(manifest).encode("utf-8")
+                artifacts["latest.json"] = manifest_bytes
+                signature = bytearray(sign_release(manifest_bytes))
+                signature[0] ^= 0xFF
+                artifacts["latest.json.sig"] = bytes(signature)
+                with self.assertRaises(updater.UpdateError) as ctx:
+                    updater.check_update(srv.base_url, current_version="0.1.1")
+                self.assertIn("Firma", str(ctx.exception))
 
     def test_studio_api_update_endpoints(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -152,7 +236,9 @@ class UpdaterUnitTest(unittest.TestCase):
                         }
                     },
                 }
-                artifacts["latest.json"] = json.dumps(manifest).encode("utf-8")
+                manifest_bytes = json.dumps(manifest).encode("utf-8")
+                artifacts["latest.json"] = manifest_bytes
+                artifacts["latest.json.sig"] = sign_release(manifest_bytes)
 
                 with mock.patch.dict(
                     os.environ,
