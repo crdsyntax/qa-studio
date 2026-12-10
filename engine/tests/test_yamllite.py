@@ -61,7 +61,7 @@ class ParseTest(unittest.TestCase):
             "  - runFlow:\n"
             "      flow: demo-add-item\n"
             "      env:\n"
-            "        ITEM_CODE: \"108\"\n"
+            "        ITEM_CODE: \"001\"\n"
             "  - back\n"
         )
         self.assertEqual(
