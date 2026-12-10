@@ -166,6 +166,17 @@ def _compile_step(project, model, step: Any, base: Path, env: dict[str, str]) ->
             }
         ]
     if action == "swipe":
+        start = body.get("start")
+        end = body.get("end")
+        if start is not None or end is not None:
+            swipe: dict[str, Any] = {}
+            if start is not None:
+                swipe["start"] = str(start)
+            if end is not None:
+                swipe["end"] = str(end)
+            if body.get("duration") is not None:
+                swipe["duration"] = int(body["duration"])
+            return [{"swipe": swipe}]
         return [{"swipe": {"direction": str(body.get("direction")).upper()}}]
     if action == "back":
         return ["back"]
