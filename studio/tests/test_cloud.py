@@ -190,7 +190,7 @@ class CloudConfigTests(unittest.TestCase):
 
     def test_remote_name_slug(self) -> None:
         self.assertEqual(cloud.remote_name("Portal Web"), "qa-studio-portal-web.db")
-        self.assertEqual(cloud.remote_name("  Demo--App_1 "), "qa-studio-demo-mobile.db")
+        self.assertEqual(cloud.remote_name("  Demo--App_1 "), "qa-studio-demo-app-1.db")
         self.assertEqual(cloud.remote_name("Proyecto_Ágil/2026"), "qa-studio-proyecto-gil-2026.db")
         long_name = cloud.remote_name("x" * 120)
         self.assertTrue(long_name.startswith("qa-studio-"))

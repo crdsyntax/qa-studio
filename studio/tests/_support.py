@@ -82,7 +82,7 @@ if len(args) == 3 and args[0] == "pair":
     raise SystemExit(0)
 if len(args) == 2 and args[0] == "connect":
     ep = args[1]
-    if ep.startswith("192.0.2."):
+    if ep.startswith("198.51.100."):
         print("failed to connect to " + ep)
         raise SystemExit(0)
     if ep not in wifi_list:
