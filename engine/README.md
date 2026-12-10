@@ -119,8 +119,8 @@ casos `auto`, un `flow` existente.
 
 ## Contrato de extensiones
 
-- **Nuevo proyecto**: crear `qa/projects/<id>/` con `project.json` y sus recursos; no se toca el
-  motor. Ver `qa/README.md`.
+- **Nuevo proyecto**: crear `projects/<id>/` con `project.json` y sus recursos; no se toca el
+  motor. Ver `README.md`.
 - **Nuevo verbo de CLI**: añadirlo a `VERBS` en `cli.py`, mapearlo en `normalize_args` y despachar
   en `runner.execute` (o en una función nueva del módulo adecuado).
 - **Nueva plataforma**: ampliar `PLATFORMS`/`RUNNABLE_PLATFORMS` en `project.py`, implementar su
@@ -162,7 +162,7 @@ independiente del formato de Maestro. El identificador del archivo debe coincidi
 
 ```yaml
 id: TC-796
-title: Consultar elemento de demostración en la cotización
+title: Consultar un elemento de demostración
 module: solicitudes
 jira:
   key: TC-796
@@ -257,14 +257,14 @@ comando usa un timeout de 5 s como máximo, se ejecuta con una lista de argument
 ### Snapshot y caché
 
 ```bash
-P="python3 qa/engine/cli.py --project qa/projects/demo-mobile"
+P="python3 engine/cli.py --project projects/<proyecto>"
 
 $P device info --json --save
-$P device info --save --serial DEMO000000000001
+$P device info --save --serial SERIAL-DEMO-01
 $P device info --cached --json
 ```
 
-`--save` escribe `qa/projects/<id>/device-info.json` con `collected_at`, `project`, `info` y
+`--save` escribe `projects/<id>/device-info.json` con `collected_at`, `project`, `info` y
 `warnings`. `--cached` lee ese archivo sin consultar `adb`, por lo que funciona con el teléfono
 desconectado. `deviceInfo.cache_ttl_s` decide si el snapshot es vigente; al vencer, la lectura de
 pantalla se hace en vivo si hay dispositivo. Códigos de salida: `0` con datos, `1` sin dispositivo
@@ -320,7 +320,7 @@ mientras las variables quedan disponibles para el modelo, los reportes y los com
 Los YAML históricos no se reescriben ni se migran. La cabecera identifica el artefacto:
 
 ```yaml
-# GENERATED: archivo generado por qa/engine/compiler.py; no editar a mano.
+# GENERATED: archivo generado por engine/compiler.py; no editar a mano.
 # model: functional/models/solicitudes/TC-818.yaml
 # model-sha256: 54d6d2...
 ```
@@ -346,7 +346,7 @@ Los YAML históricos no se reescriben ni se migran. La cabecera identifica el ar
 ## Registro
 
 `registry.py` reconstruye el inventario desde `plan.json`, los modelos y `functional/cases`, y lo
-persiste en `qa/projects/<id>/registry.db` (SQLite, generado, no versionado).
+persiste en `projects/<id>/registry.db` (SQLite, generado, no versionado).
 
 - `sync` es idempotente: borra y reinserta el contenido dentro de una transacción.
 - Un `id` es único por proyecto. Es error que aparezca en dos YAML, en dos modelos, o que un modelo
@@ -359,9 +359,9 @@ persiste en `qa/projects/<id>/registry.db` (SQLite, generado, no versionado).
 ## CLI de casos y registro
 
 ```bash
-P="python3 qa/engine/cli.py --project qa/projects/demo-mobile"
+P="python3 engine/cli.py --project projects/<proyecto>"
 
-$P cases list --module solicitudes --state implemented --search escalas
+$P cases list --module solicitudes --state implemented --search demo
 $P cases show TC-796
 $P cases new TC-900 --module solicitudes --title "Nuevo caso" --jira-parent TC-9
 $P cases import --ids TC-901,TC-902 --module solicitudes
@@ -369,7 +369,7 @@ $P cases import --csv alta.csv
 $P cases validate [--strict]
 $P cases compile [--check] [--case TC-900] [--register] [--no-plan] [--dry-run]
 $P registry sync
-$P registry search --text escalas --module solicitudes
+$P registry search --text demo --module solicitudes
 ```
 
 Códigos de salida: `0` correcto; `1` hallazgos (errores de validación, divergencia de compilación,
@@ -392,7 +392,7 @@ rechazándose como duplicado.
 ## Pruebas
 
 ```bash
-python3 -m unittest discover -s qa/engine/tests -t qa/engine/tests
+python3 -m unittest discover -s engine/tests -t engine/tests
 ```
 
 - `test_runner_logic.py`: parseo y atribución de JUnit, selección, cuarentena, `--changed-since`,
@@ -401,7 +401,7 @@ python3 -m unittest discover -s qa/engine/tests -t qa/engine/tests
 - `test_project_config.py`: carga, resolución de rutas, valores por defecto y rechazo de
   `project.json` inválidos (archivo, JSON, claves, módulos, `appRoot`, seriales, plataforma,
   sesión, patrón de identificador) más validación del plan.
-- `test_fixture_pipeline.py`: corrida completa del proyecto ficticio `qa/projects/_fixture` con un
+- `test_fixture_pipeline.py`: corrida completa del proyecto ficticio `projects/_fixture` con un
   `maestro` falso (batch, single, smoke, filtro por caso, `--out` y paridad de `--list` entre el CLI
   del motor y el envoltorio del proyecto).
 - `test_yamllite.py`: mapas y secuencias en bloque y en línea, comentarios, líneas, errores de
@@ -415,8 +415,8 @@ python3 -m unittest discover -s qa/engine/tests -t qa/engine/tests
 - `test_cli_cases.py`: alta por ID y CSV, `--dry-run`, `--no-plan`, códigos de salida, `validate`,
   `compile --check` con lotes mixtos (`auto` + `manual` + `not_implemented`), `skipped` sin error,
   divergencia real, `registry sync/search` y ciclo completo en una copia de `_fixture`
-  (alta → compilación → corrida simulada). Incluye la comprobación del nuevo TC-55 sobre el
-  proyecto real.
+  (alta → compilación → corrida simulada). Incluye la comprobación de un caso manual sin modelo
+  sobre una copia de proyecto.
 - `test_deviceinfo.py`: parseo de cada bloque con fixtures de texto de `adb` (`wm size` con y sin
   override, densidad con override, batería en carga y descarga, paquete presente y ausente),
   `collect` con `adb` falso (secciones completas, dispositivo ausente, `unauthorized`, `adb`

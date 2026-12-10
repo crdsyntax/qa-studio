@@ -34,7 +34,7 @@ Desde la raíz de `qa-studio`:
 # Inicializar un proyecto nuevo (web o android)
 python3 engine/cli.py init projects/MiApp-Web \
   --id MiApp-Web --name "Mi Aplicación Web" --platform web \
-  --modules auth,contenido --base-url http://127.0.0.1:3000
+  --modules acceso,contenido --base-url http://127.0.0.1:3000
 
 # Listar la selección (no toca el dispositivo ni el navegador)
 python3 engine/cli.py --project projects/MiApp-Web list
@@ -93,7 +93,7 @@ python3 studio/server.py          # http://127.0.0.1:8765
    la ruta real se declara en `paths`.
 
    ```bash
-   mkdir -p qa/projects/mi-app/functional/{cases/demo,flows,data}
+   mkdir -p projects/mi-app/functional/{cases/demo,flows,data}
    ```
 
 2. Declarar el plan. `functional/data/plan.json`:
@@ -128,11 +128,11 @@ python3 studio/server.py          # http://127.0.0.1:8765
    { "mappings": [] }
    ```
 
-4. Escribir el flujo compartido `functional/flows/launch.yaml` y un YAML por caso. Los subflujos
-   se referencian en relativo al propio YAML (`../../flows/launch.yaml`); el runner conserva esa
+4. Escribir el flujo compartido `functional/flows/inicio.yaml` y un YAML por caso. Los subflujos
+   se referencian en relativo al propio YAML (`../../flows/inicio.yaml`); el runner conserva esa
    estructura en el árbol temporal.
 
-5. Crear `qa/projects/mi-app/project.json` (contrato mínimo):
+5. Crear `projects/mi-app/project.json` (contrato mínimo):
 
    ```json
    {
@@ -156,14 +156,14 @@ python3 studio/server.py          # http://127.0.0.1:8765
    ```
 
    Todas las rutas se resuelven contra el directorio del `project.json`. En el ejemplo el archivo
-   vive en `qa/projects/mi-app/`, por eso `appRoot` y `outputRoot` suben tres niveles.
+   vive en `projects/mi-app/`, por eso `appRoot` y `outputRoot` suben tres niveles.
 
 6. Validar sin dispositivo y ejecutar:
 
    ```bash
-   python3 qa/engine/cli.py --project qa/projects/mi-app list
-   python3 qa/engine/cli.py --project qa/projects/mi-app plan --target web
-   python3 qa/engine/cli.py --project qa/projects/mi-app run --tier smoke --target web
+   python3 engine/cli.py --project projects/mi-app list
+   python3 engine/cli.py --project projects/mi-app plan --target web
+   python3 engine/cli.py --project projects/mi-app run --tier smoke --target web
    ```
 
    `list` y `plan` no invocan `adb` ni Maestro. La validación es estricta: archivo inexistente,
@@ -220,10 +220,10 @@ Cada corrida publica en `outputRoot`:
 Sin dispositivo, `adb` ni Maestro real:
 
 ```bash
-python3 -m unittest discover -s qa/engine/tests -t qa/engine/tests
+python3 -m unittest discover -s engine/tests -t engine/tests
 ```
 
-El proyecto `qa/projects/_fixture` demuestra que el motor funciona con un paquete, módulos e
+El proyecto `projects/_fixture` demuestra que el motor funciona con un paquete, módulos e
 identificadores inventados; nunca debe ejecutarse contra el teléfono.
 
 ## Alta de un caso nuevo por ID
@@ -232,15 +232,15 @@ El alta no inventa pasos ni modifica Jira. Crea un modelo esqueleto y, salvo `--
 entrada `not_implemented` en `plan.json`.
 
 ```bash
-P="python3 qa/engine/cli.py --project qa/projects/demo-mobile"
+P="python3 engine/cli.py --project projects/<proyecto>"
 
 # 1. Crear el esqueleto (id unico, modulo declarado, titulo y padre Jira opcional)
-$P cases new TC-900 --module solicitudes --title "Consultar escalas desde el modelo" \
+$P cases new TC-900 --module solicitudes --title "Consultar elementos desde el modelo" \
   --jira-parent TC-9 --priority alta
 
 # 2. Editar functional/models/solicitudes/TC-900.yaml:
 #    completar env, preconditions, steps y teardown segun el vocabulario documentado
-#    en qa/engine/README.md. Los selectores son testId; text exige allowText y reason.
+#    en engine/README.md. Los selectores son testId; text exige allowText y reason.
 
 # 3. Validar y compilar
 $P cases validate
@@ -269,7 +269,7 @@ $P cases import --ids TC-903 --module solicitudes --dry-run
 
 ## Migración opcional de un YAML existente
 
-Los YAML históricos siguen siendo fuente de verdad de sí mismos y **no se migran en bloque**.
+Los YAML históricos existentes siguen siendo fuente de verdad de sí mismos y **no se migran en bloque**.
 Un caso puntual puede convertirse en modelo si se necesita editar sus pasos de forma declarativa:
 
 1. Crear el modelo con el mismo `id`, `module`, `title` y `priority`.
@@ -287,9 +287,9 @@ El chequeo detecta artefactos generados ausentes o desincronizados respecto de s
 escribir archivos ni tocar el dispositivo:
 
 ```bash
-python3 qa/engine/cli.py --project qa/projects/demo-mobile cases validate --strict
-python3 qa/engine/cli.py --project qa/projects/demo-mobile cases compile --check
-python3 qa/engine/cli.py --project qa/projects/demo-mobile registry sync --dry-run
+python3 engine/cli.py --project projects/<proyecto> cases validate --strict
+python3 engine/cli.py --project projects/<proyecto> cases compile --check
+python3 engine/cli.py --project projects/<proyecto> registry sync --dry-run
 ```
 
 Códigos: `0` correcto, `1` hallazgos (validación, divergencia o colisión), `2` configuración
@@ -299,26 +299,26 @@ cada cambio en `functional/models/` o en los YAML generados. `cases compile --ch
 
 ## Registro de casos
 
-`qa/projects/<id>/registry.db` es un almacén SQLite generado, no versionado. Se reconstruye con
+`projects/<id>/registry.db` es un almacén SQLite generado, no versionado. Se reconstruye con
 `registry sync` desde `plan.json`, los modelos y `functional/cases`, e incorpora el último estado y
 la duración de `results.json`. Un modelo sin entrada en el plan queda registrado con
 `in_plan=0`: aparece en el registro y en `cases list`, pero no altera la selección de ejecución.
 
 ## QA Studio (interfaz local)
 
-`qa/studio/` es una GUI local sobre el motor y el registro. El servidor usa
+`studio/` es una GUI local sobre el motor y el registro. El servidor usa
 `http.server.ThreadingHTTPServer`, escucha solo en `127.0.0.1` y no instala dependencias; el
 frontend es una página HTML con JavaScript vanilla, sin CDN ni build. La documentación completa
-(API, pantallas, seguridad y límites) está en `qa/studio/README.md`.
+(API, pantallas, seguridad y límites) está en `studio/README.md`.
 
 ```bash
-python3 qa/studio/server.py                 # 127.0.0.1:8765
-python3 qa/studio/server.py --port 8800     # otro puerto
+python3 studio/server.py                 # 127.0.0.1:8765
+python3 studio/server.py --port 8800     # otro puerto
 ```
 
 Cinco pantallas:
 
-1. **Proyectos** — contratos descubiertos en `qa/projects`, dispositivos, `appRoot`, casos y
+1. **Proyectos** — contratos descubiertos en `projects`, dispositivos, `appRoot`, casos y
    último resultado; botón para validar el proyecto con `list`.
 2. **Casos** — tabla del registro con filtros por módulo, estado, origen y texto; acciones
    `ver`, `validar` y `compilar` por caso.
@@ -334,7 +334,7 @@ Flujo recomendado: **alta por ID → validar (`cases validate --strict`) → com
 el mismo CLI documentado arriba y muestra la salida del motor sin reinterpretarla.
 
 La API JSON interna (`/api/projects`, `/api/projects/<id>/cases`, `/api/projects/<id>/runs`,
-`/api/jobs/<job>`, etc.) está documentada en `qa/studio/README.md`; el servidor solo acepta verbos
+`/api/jobs/<job>`, etc.) está documentada en `studio/README.md`; el servidor solo acepta verbos
 del motor con una lista blanca de flags y valores validados.
 
 Pruebas del Studio, sin dispositivo:
@@ -387,10 +387,10 @@ python3 studio/desktop.py update --check
 ## Estado de fases
 
 Fase 2 — completada: modelo declarativo, compilador a Maestro, validador y registro SQLite por ID.
-La migración de los YAML existentes es opcional y se realiza caso por caso; el plan conserva
-sus casos, tiers y cuarentena.
+La migración de los YAML existentes es opcional y se realiza caso por caso; el plan conserva sus
+casos, tiers y cuarentena sin cambios.
 
-Fase 3 — MVP completado: `qa/studio/` ofrece las seis pantallas (proyectos, casos, alta por ID,
+Fase 3 — MVP completado: `studio/` ofrece las seis pantallas (proyectos, casos, alta por ID,
 dispositivo, ejecución y resultados), la API JSON, la cola de un trabajo por dispositivo, el
 historial normalizado y la evidencia enlazada, con pruebas `unittest` sobre el fixture. Queda fuera
 de este MVP y se planifica para la versión 1.0:

@@ -1,11 +1,11 @@
 # QA Studio — interfaz local del motor
 
-`qa/studio/` es una aplicación local de una sola página y un servidor HTTP de la biblioteca
-estándar que expone el motor (`qa/engine/`), el registro de casos (`registry.db`) y el historial
+`studio/` es una aplicación local de una sola página y un servidor HTTP de la biblioteca
+estándar que expone el motor (`engine/`), el registro de casos (`registry.db`) y el historial
 de corridas (`results.json`/`metrics.json`) sin añadir dependencias.
 
 El Studio **no ejecuta lógica de negocio del motor**: arma una lista blanca de verbos y flags,
-lanza `qa/engine/cli.py` como subproceso y muestra su salida literal. El navegador nunca recibe
+lanza `engine/cli.py` como subproceso y muestra su salida literal. El navegador nunca recibe
 tokens, rutas de credenciales ni el contenido de `project.json` que no sea operativo.
 
 ## Arranque
@@ -195,7 +195,7 @@ Cuerpo de `POST /api/projects/{id}/runs`:
 
 ```json
 {
-  "project": "demo-mobile",
+  "project": "<proyecto>",
   "available": true,
   "source": "live",
   "snapshot": "device-info.json",
@@ -224,7 +224,7 @@ conexión; `refresh=1` fuerza la lectura. Con el dispositivo desconectado se con
 campos sin dato son `null`; ningún valor se inventa.
 
 `POST .../device/snapshot` exige `state == device` y escribe
-`qa/projects/<id>/device-info.json` (ignorado por Git). El cuerpo del snapshot solo contiene
+`projects/<id>/device-info.json` (ignorado por Git). El cuerpo del snapshot solo contiene
 `collected_at`, `project`, `info` y `warnings`.
 
 ### Validación de parámetros
@@ -243,7 +243,7 @@ campos sin dato son `null`; ningún valor se inventa.
 
 ### Ejecución y cola
 
-El Studio lanza `python3 qa/engine/cli.py --project ... run` con los flags construidos en
+El Studio lanza `python3 engine/cli.py --project ... run` con los flags construidos en
 `studio/commands.py`. No acepta `--project`, `--serial`, `--devices`, `--package`, `--maestro`,
 `--changed-since`, `--label` ni `--out` desde el cliente: el directorio de salida lo genera el
 servidor como `<runPrefix>-<fecha>-studio-<jobId>` y lo pasa como `--out` relativo a `outputRoot`.
@@ -294,10 +294,10 @@ archivos del proyecto ni del sistema.
 Sin dispositivo, `adb` ni Maestro reales:
 
 ```bash
-python3 -m unittest discover -s qa/studio/tests -t qa/studio/tests
+python3 -m unittest discover -s studio/tests -t studio/tests
 ```
 
-Las pruebas copian `qa/projects/_fixture` a un directorio temporal con su propio `outputRoot`,
+Las pruebas copian `projects/_fixture` a un directorio temporal con su propio `outputRoot`,
 crean un `adb` y un `maestro` falsos en `PATH`, arrancan el servidor en un puerto efímero y cubren:
 arranque, las seis pantallas, recursos estáticos y CSP, proyectos, casos y filtros, alta individual
 y masiva (IDs y CSV), validación y compilación, `skipped` de casos manuales/no implementados con su
@@ -306,11 +306,10 @@ sonda de dispositivo, información completa del dispositivo con `adb` falso, sna
 TTL, pantalla sin dispositivo con y sin snapshot, bloqueo de la corrida real y `dry-run`, una
 corrida simulada real con su entrada en el historial, la cola por dispositivo, el historial sin
 `metrics.json` y el rechazo de rutas de evidencia fuera de la corrida. Las pruebas de destinos
-copian `qa/projects/_fixture-web` y cubren resumen con `targets[]`, sonda e información web sin
+copian `projects/_fixture-web` y cubren resumen con `targets[]`, sonda e información web sin
 `adb`, rechazo de destino desconocido, snapshot web `409`, `dry-run` web, corrida real en Chromium
-y bloqueo del destino Android sin dispositivo. Una prueba adicional copia
-el proyecto real, restaura el `TC-55` manual original y comprueba que la API responde `skipped`
-sin error.
+y bloqueo del destino Android sin dispositivo. Una prueba adicional convierte un caso del fixture
+en manual, sin modelo ni flujo, y comprueba que la API responde `skipped` sin error.
 
 ## Límites del MVP
 

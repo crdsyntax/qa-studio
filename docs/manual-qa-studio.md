@@ -222,7 +222,7 @@ projects/<id>/
     │   └── flow_defects.json    Defectos de flujo para el reporte (opcional)
     ├── models/<módulo>/<ID>.yaml   Modelos editables (fuente)
     ├── cases/<módulo>/<ID>.yaml    Flujos ejecutables (generados o históricos)
-    └── flows/                   Subflujos compartidos: launch, sesión, sucursal, etc.
+    └── flows/                   Subflujos compartidos: inicio, sesión, entorno, etc.
 ```
 
 ---
@@ -300,7 +300,7 @@ El catálogo se puede redirigir con la variable `QA_STUDIO_PROJECTS`.
 4. Ejecute una simulación sin dispositivo:
 
 ```bash
-python3 engine/cli.py --project projects/demo-mobile plan --tier smoke
+python3 engine/cli.py --project projects/<proyecto> plan --tier smoke
 ```
 
 `plan` y `list` no invocan `adb` ni Maestro, por lo que son seguros para validar la instalación.
@@ -580,7 +580,7 @@ no aplica.
 **Captura de pantalla.**
 
 1. Pulse **Capturar pantalla**.
-2. Opcionalmente escriba una etiqueta (por ejemplo `TC-50-precio`).
+2. Opcionalmente escriba una etiqueta (por ejemplo `TC-050-demo`).
 3. Pulse **Capturar ahora**.
 4. Descargue el PNG o reutilice las capturas recientes del proyecto.
 
@@ -798,7 +798,7 @@ También puede hacerse por CLI:
 
 ```bash
 P="python3 engine/cli.py --project projects/<id>"
-$P cases new TC-101 --module contenido --title "Consultar precio" \
+$P cases new TC-101 --module contenido --title "Consultar un elemento" \
   --jira-parent TC-9 --priority alta
 ```
 
@@ -813,7 +813,7 @@ El comando imprime la ruta del modelo creado y la actualización de `plan.json`.
 4. Escriba la lista de pasos:
 
    ```yaml
-   - runFlow: launch
+   - runFlow: inicio
    - tap: { testId: demo-search-input }
    - type: { testId: demo-search-input, value: "{{ITEM_CODE}}" }
    - waitFor: { testId: demo-item-01, state: visible, timeout: 10000 }
@@ -842,8 +842,8 @@ o por CSV:
 
 ```csv
 id,title,module,parent,status,priority
-TC-201,Consultar catálogo,contenido,TC-9,not_implemented,alta
-TC-202,Agregar al pedidos,pedidos,TC-9,not_implemented,media
+TC-201,Consultar contenido,contenido,TC-9,not_implemented,alta
+TC-202,Agregar un elemento,pedidos,TC-9,not_implemented,media
 TC-203,Validar total,pedidos,TC-9,not_implemented,media
 ```
 
@@ -882,7 +882,7 @@ estructurada o paridad entre Android y web.
 
 ```yaml
 id: TC-101
-title: Consultar precio de un producto
+title: Consultar un elemento de demostración
 module: contenido
 jira:
   key: TC-101
@@ -899,8 +899,8 @@ steps:
   - tap: { testId: demo-item-01 }
   - assert: { testId: demo-result-row, state: visible }
 teardown: [clear-state]
-tags: [contenido, precio]
-note: Verifica el precio del producto base.
+tags: [contenido, demo]
+note: Verifica la información del elemento base.
 ```
 
 | Campo | Obligatorio | Regla |
@@ -974,7 +974,7 @@ Direcciones: `UP`, `DOWN`, `LEFT`, `RIGHT`.
 - `preconditions` no son pasos improvisados: deben existir en el proyecto.
 - Un proyecto con `session.mode: preauthenticated` exige `session.flow` y una sesión ya iniciada.
   La suite no restablece autenticaciones interactivas (por ejemplo MSAL).
-- `teardown` se ejecuta al final del caso y sirve para limpiar estado (pedidos, borradores).
+- `teardown` se ejecuta al final del caso y sirve para limpiar estado (selección, borradores).
 - Para Android, el motor aplica `deviceSetup` antes de la corrida (animaciones, `stay_on`,
   heads-up) y restaura los valores al terminar.
 
@@ -982,7 +982,7 @@ Direcciones: `UP`, `DOWN`, `LEFT`, `RIGHT`.
 
 ```yaml
 id: TC-110
-title: Agregar producto al pedidos y validar total
+title: Agregar un elemento y validar el total
 module: pedidos
 jira:
   key: TC-110
@@ -992,7 +992,7 @@ preconditions: [session, online, clean-state]
 env:
   ITEM_CODE: "001"
 steps:
-  - runFlow: launch
+  - runFlow: inicio
   - tap: { testId: demo-nav-contenido }
   - type: { testId: demo-search-input, value: "{{ITEM_CODE}}" }
   - waitFor: { testId: demo-item-01, state: visible, timeout: 15000 }
@@ -1003,7 +1003,7 @@ steps:
   - assert: { testId: demo-line-01, state: visible }
   - assert: { testId: demo-total, state: visible }
 teardown: [clear-state]
-note: Verifica disponibilidad y total con el producto base del catálogo.
+note: Verifica disponibilidad y total con el elemento base.
 ```
 
 Checklist antes de compilar:
@@ -1018,7 +1018,7 @@ Checklist antes de compilar:
 
 ```yaml
 id: WEB-101
-title: Consultar catálogo y abrir detalle
+title: Consultar contenido y abrir detalle
 module: contenido
 priority: media
 url: /contenido
@@ -1287,7 +1287,7 @@ Claves opcionales relevantes:
   "cases": [
     {
       "id": "TC-101",
-      "title": "Consultar precio",
+      "title": "Consultar un elemento",
       "module": "contenido",
       "automation": "auto",
       "flow": "cases/contenido/TC-101.yaml",
@@ -1361,7 +1361,7 @@ Flags principales:
 Subcomandos:
 
 ```bash
-$P cases list --module contenido --state implemented --search precio
+$P cases list --module contenido --state implemented --search demo
 $P cases show TC-101
 $P cases new TC-150 --module contenido --title "Nuevo caso" --jira-parent TC-9
 $P cases import --ids TC-151,TC-152 --module contenido
@@ -1369,7 +1369,7 @@ $P cases import --csv alta.csv
 $P cases validate [--strict]
 $P cases compile [--check] [--case TC-150] [--register] [--no-plan] [--dry-run]
 $P registry sync [--dry-run]
-$P registry search --text precio --module contenido
+$P registry search --text demo --module contenido
 $P device info --json --save
 $P device info --cached --json
 ```
@@ -1564,7 +1564,7 @@ priority: media
 preconditions: []
 env: {}
 steps:
-  - runFlow: launch
+  - runFlow: inicio
   - assert: { testId: elemento-esperado, state: visible }
 teardown: []
 tags: []
@@ -1576,8 +1576,8 @@ note: Dato base y alcance de la verificación.
 ```csv
 id,title,module,parent,status,priority
 TC-001,Verificar inicio de sesión,acceso,TC-9,not_implemented,alta
-TC-002,Consultar catálogo,contenido,TC-9,not_implemented,media
-TC-003,Agregar al pedidos,pedidos,TC-9,not_implemented,alta
+TC-002,Consultar contenido,contenido,TC-9,not_implemented,media
+TC-003,Agregar un elemento,pedidos,TC-9,not_implemented,alta
 ```
 
 ### Anexo C. Checklist de adopción
@@ -1611,16 +1611,16 @@ TC-003,Agregar al pedidos,pedidos,TC-9,not_implemented,alta
 cd qa-studio
 
 # 1. Inventario y contrato
-python3 engine/cli.py --project projects/demo-mobile list
+python3 engine/cli.py --project projects/<proyecto> list
 
 # 2. Selección de humo
-python3 engine/cli.py --project projects/demo-mobile plan --tier smoke
+python3 engine/cli.py --project projects/<proyecto> plan --tier smoke
 
 # 3. Validación del proyecto (sobre un estado limpio)
-python3 engine/cli.py --project projects/demo-mobile cases validate
+python3 engine/cli.py --project projects/<proyecto> cases validate
 
 # 4. Estado del registro
-python3 engine/cli.py --project projects/demo-mobile registry search --text contenido
+python3 engine/cli.py --project projects/<proyecto> registry search --text contenido
 
 # 5. Interfaz
 python3 studio/server.py
