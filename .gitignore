@@ -5,7 +5,9 @@ projects/*/registry.db-journal
 projects/*/registry.db-wal
 projects/*/registry.db-shm
 projects/*/device-info.json
-projects/external.json
+projects/*
+!projects/_fixture/
+!projects/_fixture-web/
 reviews/
 dist/
 build/
