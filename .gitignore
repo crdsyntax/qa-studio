@@ -7,7 +7,6 @@ projects/*/registry.db-shm
 projects/*/device-info.json
 projects/external.json
 reviews/
-docs/
 dist/
 build/
 updates-worker/node_modules/
