@@ -41,7 +41,7 @@ ACTION_KEYS = {
     "assert": SELECTOR_KEYS + ("state",),
     "waitFor": SELECTOR_KEYS + ("state", "timeout"),
     "scroll": SELECTOR_KEYS + ("direction", "timeout"),
-    "swipe": ("direction",),
+    "swipe": ("direction", "start", "end", "duration"),
     "back": (),
     "screenshot": ("name",),
     "runFlow": ("flow", "env"),
@@ -66,6 +66,7 @@ KNOWN_KEYS = (
 )
 VARIABLE_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 ENV_KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+SWIPE_POINT_RE = re.compile(r"^\s*\d{1,4}%?\s*,\s*\d{1,4}%?\s*$")
 
 
 @dataclass
@@ -558,7 +559,67 @@ def validate_model(model: CaseModel, project) -> list[Issue]:
                 )
         if action == "swipe":
             direction = _text(body.get("direction")).upper()
-            if direction not in DIRECTIONS:
+            start = _text(body.get("start"))
+            end = _text(body.get("end"))
+            if start or end:
+                if direction:
+                    issues.append(
+                        _issue(
+                            path,
+                            line,
+                            "swipe-selector",
+                            "swipe: use direction o start/end, no ambos",
+                            model.id,
+                        )
+                    )
+                elif not (start and end):
+                    issues.append(
+                        _issue(
+                            path,
+                            line,
+                            "step-required",
+                            "swipe: start y end deben declararse juntos",
+                            model.id,
+                        )
+                    )
+                else:
+                    for label, value in (("start", start), ("end", end)):
+                        if not SWIPE_POINT_RE.match(value):
+                            issues.append(
+                                _issue(
+                                    path,
+                                    line,
+                                    "swipe-point",
+                                    f"swipe: {label} debe ser 'x,y' o 'N%,N%'",
+                                    model.id,
+                                )
+                            )
+            duration = body.get("duration")
+            if duration is not None and (
+                isinstance(duration, bool)
+                or not isinstance(duration, int)
+                or duration <= 0
+            ):
+                issues.append(
+                    _issue(
+                        path,
+                        line,
+                        "swipe-duration",
+                        "swipe: duration debe ser un entero positivo",
+                        model.id,
+                    )
+                )
+            elif duration is not None and not (start or end):
+                issues.append(
+                    _issue(
+                        path,
+                        line,
+                        "swipe-duration",
+                        "swipe: duration exige start y end",
+                        model.id,
+                    )
+                )
+            if not (start or end) and direction not in DIRECTIONS:
                 issues.append(
                     _issue(
                         path,
