@@ -398,7 +398,7 @@ python3 studio/desktop.py
 python3 packaging/build_deb.py
 
 # Instalar en Debian / Ubuntu
-sudo dpkg -i dist/qa-studio_0.1.0_all.deb
+sudo dpkg -i dist/qa-studio_0.2.0_all.deb
 
 # Modos disponibles tras instalar /usr/bin/qa-studio:
 qa-studio                        # Ventana nativa de escritorio

@@ -1,10 +1,10 @@
 ---
 titulo: Manual de usuario de QA Studio
 fecha: 2026-12-10
-fuente: Repositorio qa-studio (studio/, engine/, packaging/), versión 0.1.8
+fuente: Repositorio qa-studio (studio/, engine/, packaging/), versión 0.2.0
 alcance: Uso funcional, comercial y técnico; alta de casos, operación de las siete secciones, CLI y API local
 audiencia: QA, automatización, liderazgo de calidad y TI
-version: 0.1.8
+version: 0.2.0
 ---
 
 # Manual de usuario — QA Studio
@@ -111,7 +111,7 @@ Componentes:
 Las condiciones comerciales (licenciamiento, soporte, SLA y alcance contractual) no están definidas
 en el repositorio y se acuerdan con el proveedor; este manual no las establece.
 
-### 1.6 Alcance de la versión 0.1.8
+### 1.6 Alcance de la versión 0.2.0
 
 Incluido:
 
@@ -278,7 +278,7 @@ Construcción e instalación del `.deb`:
 
 ```bash
 python3 packaging/build_deb.py
-sudo dpkg -i dist/qa-studio_0.1.8_all.deb
+sudo dpkg -i dist/qa-studio_0.2.0_all.deb
 ```
 
 ### 3.3 Rutas de datos
