@@ -120,12 +120,16 @@ Incluido:
 - Validación, compilación, registro SQLite y búsqueda de casos.
 - Ejecución Android y web, en lote o caso por caso, con cola de una corrida activa.
 - Información completa del dispositivo, depuración Wi-Fi, capturas de pantalla y snapshots.
+- Escaneo de una app instalada por USB: jerarquía real, captura e inventario de selectores para
+  crear casos sin código fuente ni build (`device scan`).
 - Historial de corridas con métricas y evidencia enlazada.
 - Sincronización opcional del registro con un servidor dbhub v1.
 
 Fuera de alcance (documentado):
 
 - Editor visual de pasos; los pasos se escriben en YAML.
+- Captura automática de eventos táctiles del sistema; la grabación disponible usa
+  `device tap|input|back|swipe --record` y `device record stop`.
 - Ejecución paralela o consolidada entre Android y web.
 - Cancelación de una corrida en curso desde la interfaz.
 - Gestión de cuarentena, tiers o plan desde la interfaz.
@@ -587,6 +591,36 @@ no aplica.
 Las capturas se guardan en `<outputRoot>/screenshots/` con nombre
 `AAAAMMDD-HHMMSS[-etiqueta].png`; la galería muestra las últimas 30.
 
+**Escanear una app instalada.** Para apps ajenas al código fuente no se requiere build ni
+repositorio: el motor lee la pantalla visible por USB y publica sus selectores.
+
+```bash
+P="python3 engine/cli.py --project projects/<id>"
+$P device scan --serial <serial> --package <paquete> --launch --label inicio --json
+```
+
+El resultado queda en `<outputRoot>/scan/<fecha>-<label>/` con `scan.json` (elementos,
+`resource-id`, texto, `content-desc`, bounds y selector recomendado), `hierarchy.xml`,
+`screen.png` y `scan.md` (tabla y comandos `adb`). Repita el escaneo con otra etiqueta después
+de navegar.
+
+**Navegar y grabar.** Los comandos `device tap`, `device input`, `device back` y `device swipe`
+resuelven el selector contra la jerarquía actual. Si se ejecutan con `--record <sesión>`, la
+acción queda anotada y `device record stop` genera el modelo:
+
+```bash
+SESSION=$($P device record start --label carrito --id TC-901 --module pedidos --priority alta \
+  --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["session"])')
+$P device tap --id demo-button --record "$SESSION"
+$P device input --id demo-search --value "001" --record "$SESSION"
+$P device record stop --session "$SESSION"
+```
+
+El modelo generado incluye `open`, los selectores y `{{VALUE_n}}` en `env`; las acciones por
+coordenadas se omiten y se documentan en `note`. Los asserts y las precondiciones se completan
+manualmente. Si el ID no existe en `plan.json`, regístrelo con `cases compile --register`. El
+procedimiento para un agente está en `.agents/skills/qa-studio-app-scan/SKILL.md`.
+
 **Snapshot y caché.** El banner indica si el serial está conectado o si se muestran datos del último
 snapshot y su antigüedad. El TTL por defecto es de 300 segundos. El JSON completo está en el panel
 inferior.
@@ -781,6 +815,7 @@ Un caso debe tener:
 | B. Caso declarativo con pasos | Se conocen los pasos y se quiere ejecutar ya | **Casos → Nuevo caso declarativo** |
 | C. Importación masiva | Alta de muchos IDs o migración desde CSV | **Nuevos casos → Importación en lote** |
 | D. Flujo YAML directo | Ya existe un YAML de Maestro y no se migrará al modelo | `functional/cases/<módulo>/<ID>.yaml` + `plan.json` |
+| E. App instalada sin código | La app ya está instalada y no hay repositorio ni build | `device scan` + `device record`, guiado por `.agents/skills/qa-studio-app-scan/SKILL.md` |
 
 ### 5.3 Ruta A: esqueleto y edición del modelo
 

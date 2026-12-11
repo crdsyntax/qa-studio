@@ -15,7 +15,9 @@ ningún proyecto: todo se declara en `project.json`. Un proyecto declara uno o v
 | `engine/plan.py` | Plan, niveles, cuarentena, mapeo de módulos, `git diff` y selección de casos | `project`, `device` |
 | `engine/device.py` | `adb`, preflight Android, preparación/restauración, sesión, flags de destino de Maestro y resolución de binarios | `project` |
 | `engine/deviceinfo.py` | Identidad, pantalla, batería, almacenamiento, app y entorno por `adb`; snapshot, TTL y variables de pantalla | `device`, `project` |
-| `engine/devicecli.py` | Verbo `device info` (`--json`, `--save`, `--cached`) | `deviceinfo`, `project` |
+| `engine/appscan.py` | Escaneo de solo lectura de una app instalada: jerarquía de `uiautomator`, captura e inventario de selectores | `device`, `deviceinfo`, `project` |
+| `engine/devicenav.py` | Navegación por selector (`tap`, `input`, `back`, `swipe`) y grabación de sesión a modelo | `appscan`, `casemodel`, `yamllite`, `device`, `project` |
+| `engine/devicecli.py` | Verbos `device info`, `device scan`, `device tap`, `device record`, ADB Wi-Fi y snapshot | `deviceinfo`, `appscan`, `devicenav`, `project` |
 | `engine/workspace.py` | Árbol temporal, eliminación de `takeScreenshot`, inyección de `env` y de `timeout` | `plan`, `project` |
 | `engine/batch.py` | Ejecución por lote o por caso, JUnit, atribución por identificador y reintentos | `device`, `plan`, `project` |
 | `engine/report.py` | Agregación, métricas, CSV, reporte Markdown y comparación con la corrida previa | `project` |
@@ -214,7 +216,7 @@ justificado.
 | `assert` | `{testId, state}` | `assertVisible`, `assertNotVisible` o `assertVisible` con `enabled` |
 | `waitFor` | `{testId, state, timeout?}` | `extendedWaitUntil` con `visible`/`notVisible` y `timeout` |
 | `scroll` | `{testId, direction?, timeout?}` | `scrollUntilVisible` |
-| `swipe` | `{direction}` | `swipe` |
+| `swipe` | `{direction}` o `{start, end, duration?}` | `swipe` |
 | `back` | — | `back` |
 | `screenshot` | nombre o `{name}` | `takeScreenshot` |
 | `runFlow` | nombre/ruta o `{flow, env?}` | `runFlow` con ruta relativa al YAML compilado |
@@ -269,6 +271,76 @@ $P device info --cached --json
 desconectado. `deviceInfo.cache_ttl_s` decide si el snapshot es vigente; al vencer, la lectura de
 pantalla se hace en vivo si hay dispositivo. Códigos de salida: `0` con datos, `1` sin dispositivo
 y sin snapshot, `2` proyecto inválido o combinación de opciones no válida.
+
+### Escaneo de app instalada
+
+`device scan` lee la pantalla visible de una app Android ya instalada con `uiautomator dump`,
+`dumpsys` y `screencap`. No compila, no instala y no navega la app: devuelve un inventario de
+selectores para que un agente o un analista redacte el modelo del caso.
+
+```bash
+P="python3 engine/cli.py --project projects/<proyecto>"
+
+$P device scan --serial SERIAL --package com.empresa.app --launch --label inicio --json
+$P device scan --serial SERIAL --label carrito --out scan/carrito
+```
+
+Escribe en `<outputRoot>/scan/<AAAAMMDD-HHMMSS>-<label>/` (o en `--out`):
+
+| Archivo | Contenido |
+| --- | --- |
+| `scan.json` | `schema`, dispositivo, app, pantalla, `elements[]` y `stats` |
+| `hierarchy.xml` | XML crudo de `uiautomator` |
+| `screen.png` | Captura de la pantalla; se omite si `screencap` falla |
+| `scan.md` | Tabla de selectores y comandos `adb` de navegación |
+
+Cada elemento incluye `resource_id`, `test_id`, `text`, `content_desc`, `bounds`, flags de
+interacción, `selectors[]` con `confidence` y un `recommended`. La recomendación prioriza el
+`testId` corto único, luego el `resource-id` completo, luego `content-desc`/texto y, como último
+recurso, `bounds`. Los elementos sin `testId` se modelan con `text` justificado; `bounds` no es
+un selector válido del vocabulario.
+
+Códigos de salida: `0` con inventario, `1` sin dispositivo, paquete ausente o fallo de
+`uiautomator`, `2` destino no Android o parámetros inválidos. El procedimiento completo para un
+agente está en `.agents/skills/qa-studio-app-scan/SKILL.md`.
+
+### Navegación y grabación
+
+`device tap|input|back|swipe` ejecutan acciones puntuales resolviendo el selector contra la
+jerarquía visible. No reciben coordenadas salvo que se indique `--at` (no modelable):
+
+```bash
+P="python3 engine/cli.py --project projects/<proyecto>"
+
+$P device tap --serial SERIAL --id demo-button
+$P device tap --serial SERIAL --text "Confirmar"
+$P device input --serial SERIAL --id demo-search --value "hola mundo"
+$P device back --serial SERIAL
+$P device swipe --serial SERIAL --from "80%,50%" --to "20%,50%" --duration 400
+```
+
+`--index <n>` desambigua coincidencias. `device record start` abre una sesión en
+`<outputRoot>/record/<fecha>-<label>/record.json`; cada comando con `--record <sesión>` anota su
+acción. `device record stop` escribe `functional/models/<módulo>/<ID>.yaml`:
+
+```bash
+SESSION=$($P device record start --label carrito --id TC-901 --module pedidos --priority alta \
+  --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["session"])')
+
+$P device tap --id demo-button --record "$SESSION"
+$P device input --id demo-search --value "001" --record "$SESSION"
+$P device back --record "$SESSION"
+$P device record stop --session "$SESSION"
+```
+
+El modelo generado empieza con `open: {}`, usa `testId` o `text` justificado, reemplaza cada
+`input` por `{{VALUE_n}}` en `env` y omite las acciones por coordenadas dejando constancia en
+`note`. No agrega el caso a `plan.json`: se registra con `cases compile --register` o con el alta
+por ID. Los asserts y las precondiciones se completan a mano. No grabar credenciales ni datos
+personales: `record.json` y `env` conservan los valores de input en claro.
+
+Códigos: `0` correcto, `1` error de dispositivo o modelo existente sin `--force`, `2` parámetros
+inválidos o acción no modelable.
 
 ### Variables de pantalla en los casos
 

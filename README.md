@@ -267,6 +267,45 @@ $P cases import --csv alta.csv     # columnas: id,title,module,parent,status
 $P cases import --ids TC-903 --module solicitudes --dry-run
 ```
 
+## Escaneo de una app instalada (sin código fuente)
+
+`device scan` permite trabajar con una app Android ya instalada, sin repositorio ni build
+propio. Lee la jerarquía real por USB (`uiautomator dump`), captura la pantalla y publica los
+selectores que expone la app:
+
+```bash
+P="python3 engine/cli.py --project projects/<id>"
+
+$P device scan --serial SERIAL --package com.empresa.app --launch --label inicio --json
+$P device scan --serial SERIAL --label carrito --out scan/carrito
+```
+
+Cada escaneo escribe `<outputRoot>/scan/<fecha>-<label>/` con `scan.json`, `hierarchy.xml`,
+`screen.png` y `scan.md`. El agente usa `scan.json` para redactar el modelo, prefiere `testId` y,
+si la app no lo expone, usa `text` con `allowText` y `reason`.
+
+La navegación se hace por selector, sin coordenadas manuales, y puede grabarse para emitir el
+modelo:
+
+```bash
+$P device tap --serial SERIAL --id demo-button
+$P device input --serial SERIAL --id demo-search --value "hola mundo"
+$P device back --serial SERIAL
+
+SESSION=$($P device record start --label carrito --id TC-901 --module pedidos --priority alta \
+  --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["session"])')
+$P device tap --id demo-button --record "$SESSION"
+$P device input --id demo-search --value "001" --record "$SESSION"
+$P device record stop --session "$SESSION"
+```
+
+`record stop` escribe `functional/models/<módulo>/<ID>.yaml` con `open`, los selectores
+observados, `{{VALUE_n}}` para los textos y una nota con las acciones que no se pudieron modelar.
+Los asserts se completan después.
+
+El procedimiento operativo para un agente de IA está en
+`.agents/skills/qa-studio-app-scan/SKILL.md`; el detalle técnico en `engine/README.md`.
+
 ## Migración opcional de un YAML existente
 
 Los YAML históricos existentes siguen siendo fuente de verdad de sí mismos y **no se migran en bloque**.
@@ -395,7 +434,8 @@ dispositivo, ejecución y resultados), la API JSON, la cola de un trabajo por di
 historial normalizado y la evidencia enlazada, con pruebas `unittest` sobre el fixture. Queda fuera
 de este MVP y se planifica para la versión 1.0:
 
-- captura de pantalla en vivo del dispositivo y jerarquía de vistas;
+- captura automática de eventos táctiles del sistema (la grabación disponible usa
+  `device tap|input|back|swipe --record` y `device record stop`);
 - constructor/editor visual de pasos sobre el modelo de la fase 2;
 - multi-dispositivo con cola por serial y consolidación de resultados;
 - autenticación local y CSRF si el Studio se publica fuera de loopback;
