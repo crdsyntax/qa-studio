@@ -1,0 +1,5 @@
+ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)
+  Display #0 (activities from top to bottom):
+    * Task{4f2a1b #123 type=standard A=10123:com.example.demo}
+      mResumedActivity: ActivityRecord{7c8d9e u0 com.example.demo/.MainActivity t123}
+      mLastPausedActivity: ActivityRecord{1a2b3c u0 com.example.demo/.SplashActivity t123}

@@ -102,6 +102,48 @@ class ModelSchemaTest(unittest.TestCase):
         model, _ = self.parse(text)
         self.assertIn("direction-value", rules(casemodel.validate_model(model, self.project)))
 
+    def test_swipe_coordinates_are_valid(self) -> None:
+        text = _support.MODEL_TMP_02.replace(
+            "  - tap: {testId: demo-button}",
+            '  - swipe: {start: "80%,50%", end: "20%,50%", duration: 400}',
+        )
+        model, _ = self.parse(text)
+        issues = casemodel.validate_model(model, self.project)
+        self.assertEqual([issue for issue in issues if issue.severity == "error"], [])
+
+    def test_swipe_coordinates_require_both_points(self) -> None:
+        text = _support.MODEL_TMP_02.replace(
+            "  - tap: {testId: demo-button}", '  - swipe: {start: "80%,50%"}'
+        )
+        model, _ = self.parse(text)
+        self.assertIn("step-required", rules(casemodel.validate_model(model, self.project)))
+
+    def test_swipe_rejects_direction_and_coordinates(self) -> None:
+        text = _support.MODEL_TMP_02.replace(
+            "  - tap: {testId: demo-button}",
+            '  - swipe: {direction: LEFT, start: "80%,50%", end: "20%,50%"}',
+        )
+        model, _ = self.parse(text)
+        self.assertIn("swipe-selector", rules(casemodel.validate_model(model, self.project)))
+
+    def test_swipe_rejects_invalid_point(self) -> None:
+        text = _support.MODEL_TMP_02.replace(
+            "  - tap: {testId: demo-button}",
+            '  - swipe: {start: "80", end: "20,50"}',
+        )
+        model, _ = self.parse(text)
+        self.assertIn("swipe-point", rules(casemodel.validate_model(model, self.project)))
+
+    def test_swipe_duration_requires_coordinates(self) -> None:
+        text = _support.MODEL_TMP_02.replace(
+            "  - tap: {testId: demo-button}",
+            "  - swipe: {direction: LEFT, duration: 400}",
+        )
+        model, _ = self.parse(text)
+        self.assertIn(
+            "swipe-duration", rules(casemodel.validate_model(model, self.project))
+        )
+
     def test_selector_requires_test_id(self) -> None:
         text = _support.MODEL_TMP_02.replace(
             "  - tap: {testId: demo-button}", "  - tap: {state: visible}"
