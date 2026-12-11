@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from engine import adb_wifi, device, deviceinfo
+from engine import adb_wifi, appscan, device, devicenav, deviceinfo
 from engine import project as project_module
 
 
@@ -48,6 +48,80 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tcpip_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial USB de origen")
     tcpip_cmd.add_argument("--port", type=int, default=adb_wifi.DEFAULT_TCPIP_PORT, help="Puerto TCP")
+
+    scan_cmd = actions.add_parser(
+        "scan", help="Escanea la pantalla actual de una app instalada (solo lectura)"
+    )
+    scan_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    scan_cmd.add_argument(
+        "--package", default=None, help="Paquete Android; por defecto el de project.json"
+    )
+    scan_cmd.add_argument("--label", default="", help="Etiqueta para el directorio del escaneo")
+    scan_cmd.add_argument(
+        "--out", default="", help="Directorio de salida; relativo a outputRoot"
+    )
+    scan_cmd.add_argument(
+        "--launch", action="store_true", help="Abre la app antes de capturar la pantalla"
+    )
+    scan_cmd.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+
+    tap_cmd = actions.add_parser("tap", help="Toca un elemento de la pantalla actual")
+    tap_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    tap_cmd.add_argument("--id", default="", help="resource-id o testId del elemento")
+    tap_cmd.add_argument("--text", default="", help="Texto o content-desc exacto")
+    tap_cmd.add_argument("--at", default="", help="Coordenadas x,y si no hay selector")
+    tap_cmd.add_argument("--index", type=int, default=-1, help="Indice 0-based si hay varias coincidencias")
+    tap_cmd.add_argument("--record", default="", help="Sesion record.json donde anotar la accion")
+    tap_cmd.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+
+    input_cmd = actions.add_parser("input", help="Escribe texto en un campo de la pantalla actual")
+    input_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    input_cmd.add_argument("--id", default="", help="resource-id o testId del campo")
+    input_cmd.add_argument("--index", type=int, default=-1, help="Indice 0-based si hay varias coincidencias")
+    input_cmd.add_argument("--value", required=True, help="Texto a escribir")
+    input_cmd.add_argument("--record", default="", help="Sesion record.json donde anotar la accion")
+    input_cmd.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+
+    back_cmd = actions.add_parser("back", help="Pulsa el boton Atras del dispositivo")
+    back_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    back_cmd.add_argument("--record", default="", help="Sesion record.json donde anotar la accion")
+    back_cmd.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+
+    swipe_cmd = actions.add_parser("swipe", help="Desliza entre dos coordenadas")
+    swipe_cmd.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    swipe_cmd.add_argument("--from", dest="start", required=True, help="Origen x,y")
+    swipe_cmd.add_argument("--to", dest="end", required=True, help="Destino x,y")
+    swipe_cmd.add_argument("--duration", type=int, default=300, help="Duracion en milisegundos")
+    swipe_cmd.add_argument("--record", default="", help="Sesion record.json donde anotar la accion")
+    swipe_cmd.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+
+    record_cmd = actions.add_parser("record", help="Graba acciones y emite un modelo de caso")
+    record_actions = record_cmd.add_subparsers(dest="record_action", required=True)
+    record_start = record_actions.add_parser("start", help="Inicia una sesion de grabacion")
+    record_start.add_argument("--serial", default=argparse.SUPPRESS, help="Serial del dispositivo")
+    record_start.add_argument("--package", default=None, help="Paquete Android; por defecto el del proyecto")
+    record_start.add_argument("--label", default="", help="Etiqueta para el directorio de la sesion")
+    record_start.add_argument("--id", default="", help="ID del caso a generar")
+    record_start.add_argument("--module", default="", help="Modulo del caso a generar")
+    record_start.add_argument("--title", default="", help="Titulo del caso")
+    record_start.add_argument(
+        "--priority", choices=devicenav.PRIORITIES, default="media", help="Prioridad del caso"
+    )
+    record_start.add_argument("--out", default="", help="Directorio de la sesion; relativo a outputRoot")
+    record_start.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
+    record_stop = record_actions.add_parser("stop", help="Cierra la sesion y escribe el modelo")
+    record_stop.add_argument("--session", required=True, help="Ruta del record.json")
+    record_stop.add_argument("--id", default="", help="ID del caso (si no se declaro al iniciar)")
+    record_stop.add_argument("--module", default="", help="Modulo del caso (si no se declaro al iniciar)")
+    record_stop.add_argument("--title", default="", help="Titulo del caso")
+    record_stop.add_argument(
+        "--priority",
+        choices=devicenav.PRIORITIES + ("",),
+        default="",
+        help="Prioridad del caso",
+    )
+    record_stop.add_argument("--force", action="store_true", help="Reemplaza un modelo existente")
+    record_stop.add_argument("--json", dest="as_json", action="store_true", help="Salida JSON")
     return parser
 
 
@@ -75,6 +149,11 @@ def main(project: project_module.Project, argv: list[str]) -> int:
         args = build_parser().parse_args(argv)
     except SystemExit as error:
         return int(error.code or 0)
+
+    if args.action == "scan":
+        return appscan.main(project, args)
+    if args.action in ("tap", "input", "back", "swipe", "record"):
+        return devicenav.main(project, args)
 
     adb_bin = device.adb_binary(project)
 

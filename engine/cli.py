@@ -53,6 +53,13 @@ VALUE_OPTIONS = {
     "--text",
     "--limit",
     "--port",
+    "--record",
+    "--session",
+    "--value",
+    "--from",
+    "--to",
+    "--duration",
+    "--index",
 }
 
 
